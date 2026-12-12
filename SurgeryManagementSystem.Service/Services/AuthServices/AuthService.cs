@@ -1,0 +1,332 @@
+using System.Net;
+using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Entities;
+using SurgeryManagementSystem.Core.Enums;
+using SurgeryManagementSystem.Core.IRepositories;
+using SurgeryManagementSystem.Core.IServices;
+using SurgeryManagementSystem.Shared.ApiResponses;
+using SurgeryManagementSystem.Shared.DTOs.Auth;
+using SurgeryManagementSystem.Shared.Exceptions;
+using SurgeryManagementSystem.Shared.Helpers;
+
+namespace SurgeryManagementSystem.Service.Services.AuthServices;
+
+public class AuthService(
+    IUnitOfWork unitOfWork,
+    IPasswordService passwordService,
+    ITokenService tokenService
+) : IAuthService
+{
+    private const int MaxFailedAccessAttempts = 5;
+    private readonly IRepository<User> _userRepo = unitOfWork.Repository<User>();
+
+    public async Task ForgetPasswordAsync(string email, IPAddress ipAddress)
+    {
+        var user = await _userRepo.FindFirstAsync(u => u.Email == email);
+        if (user is null)
+            return;
+        if (user.IsDeleted || user.AccountStatus != AccountStatus.Active)
+            return;
+
+        string token = CryptoHelper.GenerateToken();
+        string hashedToken = CryptoHelper.Sha256(token);
+
+        var securityToken = new UserSecurityToken
+        {
+            UserId = user.Id,
+            Purpose = SecurityTokenPurpose.PasswordReset,
+            TokenHash = hashedToken,
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15),
+            CreatedByIp = ipAddress,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+        await unitOfWork.Repository<UserSecurityToken>().AddAsync(securityToken);
+        await unitOfWork.CompleteAsync();
+
+        //TODO: send email
+
+        return;
+    }
+
+    public async Task<User> LoginAsync(string email, string password)
+    {
+        User user = await ValidateUserAccountByEmail(email);
+
+        if (!passwordService.Verify(password, user.PasswordHash))
+        {
+            user.FailedLoginAttempts++;
+            if (user.FailedLoginAttempts >= MaxFailedAccessAttempts)
+            {
+                user.LockoutEndAt = DateTime.UtcNow.AddMinutes(60);
+                user.FailedLoginAttempts = 0;
+            }
+            _userRepo.Update(user);
+            await unitOfWork.CompleteAsync();
+            throw new UnauthorizedException("Invalid credentials");
+        }
+
+        _userRepo.Update(user);
+        await GenerateOtpForUser(user.Id);
+
+        return user;
+    }
+
+    public async Task LogoutAsync(string refreshToken, IPAddress ipAddress)
+    {
+        var hash = CryptoHelper.Sha256(refreshToken);
+        var tokens = unitOfWork.Repository<RefreshToken>();
+
+        var token = await tokens.FindFirstAsync(t => t.TokenHash == hash);
+        if (token is null)
+            return; // idempotent: unknown token, nothing to do
+
+        var family = await tokens.FindAsync(t =>
+            t.TokenFamilyId == token.TokenFamilyId && t.RevokedAt == null
+        );
+
+        foreach (var t in family)
+        {
+            t.RevokedAt = DateTimeOffset.UtcNow;
+            t.RevokedByIp = ipAddress;
+            t.RevocationReason = RefreshTokenRevocationReason.UserLogout;
+        }
+
+        await unitOfWork.CompleteAsync();
+    }
+
+    public async Task<AuthResult> RefreshTokenAsync(string refreshToken, IPAddress ipAddress)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            throw new UnauthorizedException("Invalid refresh token");
+
+        var refreshTokenRepo = unitOfWork.Repository<RefreshToken>();
+        string tokenHash = CryptoHelper.Sha256(refreshToken);
+
+        var existingToken = await refreshTokenRepo.FindFirstAsync(t => t.TokenHash == tokenHash)
+            ?? throw new UnauthorizedException("Invalid refresh token");
+        var utcNow = DateTimeOffset.UtcNow;
+
+        if (existingToken.IsRevoked)
+        {
+            var activeFamilyTokens = (
+                await refreshTokenRepo.FindAsync(t =>
+                    t.TokenFamilyId == existingToken.TokenFamilyId && t.RevokedAt == null
+                )
+            ).ToList();
+
+            if (activeFamilyTokens.Count > 0)
+            {
+                foreach (var familyToken in activeFamilyTokens)
+                {
+                    familyToken.RevokedAt = utcNow;
+                    familyToken.RevokedByIp = ipAddress;
+                    familyToken.RevocationReason = RefreshTokenRevocationReason.ReuseDetected;
+                }
+
+                await unitOfWork.CompleteAsync();
+            }
+
+            throw new UnauthorizedException("Invalid refresh token");
+        }
+
+        if (existingToken.ExpiresAt <= utcNow)
+        {
+            existingToken.RevokedAt = utcNow;
+            existingToken.RevokedByIp = ipAddress;
+            existingToken.RevocationReason = RefreshTokenRevocationReason.Expired;
+            await unitOfWork.CompleteAsync();
+
+            throw new UnauthorizedException("Refresh token has expired");
+        }
+
+        var user = await _userRepo.GetByIdAsync(existingToken.UserId)
+            ?? throw new NotFoundException("User not found");
+        if (
+            user.IsDeleted
+            || user.AccountStatus
+                is AccountStatus.Inactive
+                    or AccountStatus.Suspended
+                    or AccountStatus.Rejected
+        )
+        {
+            existingToken.RevokedAt = utcNow;
+            existingToken.RevokedByIp = ipAddress;
+            existingToken.RevocationReason = RefreshTokenRevocationReason.AccountDeactivated;
+            await unitOfWork.CompleteAsync();
+
+            throw new UnauthorizedException("Account is not active");
+        }
+
+        if (user.LockoutEndAt is not null && user.LockoutEndAt > utcNow)
+            throw new UnauthorizedException("Account is locked, try again later");
+
+        if (user.RoleId is int roleId && user.Role is null)
+            user.Role = await unitOfWork.Repository<Role>().FindFirstAsync(r => r.Id == roleId);
+
+        var accessToken = tokenService.GenerateAccessToken(user);
+        var rotatedRefresh = tokenService.GenerateRefreshToken();
+
+        var newRefreshToken = new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = rotatedRefresh.TokenHash,
+            TokenFamilyId = existingToken.TokenFamilyId,
+            JwtId = accessToken.JwtId,
+            CreatedAt = utcNow,
+            ExpiresAt = rotatedRefresh.ExpiresAt,
+            CreatedByIp = ipAddress,
+            UserAgent = existingToken.UserAgent,
+            DeviceName = existingToken.DeviceName,
+        };
+
+        existingToken.RevokedAt = utcNow;
+        existingToken.RevokedByIp = ipAddress;
+        existingToken.RevocationReason = RefreshTokenRevocationReason.Rotated;
+        existingToken.ReplacedByTokenId = newRefreshToken.Id;
+        existingToken.ReplacedByToken = newRefreshToken;
+
+        await refreshTokenRepo.AddAsync(newRefreshToken);
+        await unitOfWork.CompleteAsync();
+
+        return new AuthResult(accessToken.Token, rotatedRefresh.Token, rotatedRefresh.ExpiresAt);
+    }
+
+    public async Task<string> RegisterAsync(UserRegistrationDto userRegistrationDto)
+    {
+        var extUser = await _userRepo.FindFirstAsync(u =>
+            u.Email == userRegistrationDto.Email || u.PhoneNumber == userRegistrationDto.PhoneNumber
+        );
+        if (extUser is not null)
+            throw new ConflictException("User with this email or Phone Number already exist!");
+
+        var affiliation = await unitOfWork
+            .Repository<Affiliation>()
+            .FindFirstAsync(a => a.Id == userRegistrationDto.AffiliationId)
+            ?? throw new NotFoundException("Affiliation not found");
+
+        var department = await unitOfWork
+            .Repository<Department>()
+            .FindFirstAsync(d => d.Id == userRegistrationDto.DepartmentId)
+            ?? throw new NotFoundException("Department not found");
+
+        var role = await unitOfWork
+            .Repository<Role>()
+            .FindFirstAsync(r => r.Id == userRegistrationDto.RoleId)
+            ?? throw new NotFoundException("Role not found");
+
+        var hashedPassword = passwordService.Hash(userRegistrationDto.Password);
+        var newUser = new User
+        {
+            FirstName = userRegistrationDto.FirstName,
+            LastName = userRegistrationDto.LastName,
+            Email = userRegistrationDto.Email,
+            PhoneNumber = userRegistrationDto.PhoneNumber,
+            PasswordHash = hashedPassword,
+            AccountStatus = AccountStatus.Pending,
+            RoleId = role.Id,
+            DepartmentId = department.Id,
+            AffiliationId = affiliation.Id,
+        };
+
+        await _userRepo.AddAsync(newUser);
+        await GenerateOtpForUser(newUser.Id);
+
+        return newUser.Id.ToString();
+    }
+
+    public async Task<string> ResetPasswordAsync(UserResetPasswordDto userResetPasswordDto)
+    {
+        var extUser = await ValidateUserAccountByEmail(userResetPasswordDto.Email);
+        var userSecurityToken = await unitOfWork
+            .Repository<UserSecurityToken>()
+            .FindFirstAsync(u =>
+                u.UserId == extUser.Id && u.Purpose == SecurityTokenPurpose.PasswordReset
+            )
+            ?? throw new NotFoundException("Security token not found");
+        if (userSecurityToken.TokenHash != CryptoHelper.Sha256(userResetPasswordDto.Token))
+            throw new UnauthorizedException("Invalid security token");
+        if (userSecurityToken.ExpiresAt <= DateTimeOffset.UtcNow)
+            throw new UnauthorizedException("Security token has expired");
+
+        var hashedPassword = passwordService.Hash(userResetPasswordDto.NewPassword);
+        extUser.PasswordHash = hashedPassword;
+        extUser.UpdatedAt = DateTimeOffset.UtcNow;
+        userSecurityToken.ConsumedAt = DateTimeOffset.UtcNow;
+        _userRepo.Update(extUser);
+        unitOfWork.Repository<UserSecurityToken>().Update(userSecurityToken);
+        await unitOfWork.CompleteAsync();
+
+        return extUser.Id.ToString();
+    }
+
+    public async Task<VerifyEmailResponseDto> VerifyOtpAsync(string otp, string email)
+    {
+        var user = await ValidateUserAccountByEmail(email);
+        var userSecurityToken = await unitOfWork
+            .Repository<UserSecurityToken>()
+            .FindFirstAsync(u =>
+                u.UserId == user.Id && u.Purpose == SecurityTokenPurpose.TwoFactorOtp
+            )
+            ?? throw new NotFoundException("Security token not found");
+        if (userSecurityToken.TokenHash != CryptoHelper.Sha256(otp))
+            throw new UnauthorizedException("Invalid security token");
+        if (userSecurityToken.ExpiresAt <= DateTimeOffset.UtcNow)
+            throw new UnauthorizedException("Security token has expired");
+
+        user.LockoutEndAt = null;
+        user.FailedLoginAttempts = 0;
+        user.LastLoginAt = DateTimeOffset.UtcNow;
+        _userRepo.Update(user);
+        await unitOfWork.CompleteAsync();
+
+        var accessToken = tokenService.GenerateAccessToken(user);
+        var refreshToken = tokenService.GenerateRefreshToken();
+
+        AuthResult authResult = new(accessToken.Token, refreshToken.Token);
+
+        VerifyEmailResponseDto responseDto = new(
+            user.Id,
+            user.FirstName,
+            user.LastName,
+            user.Email,
+            user.AvatarUrl,
+            user.Role?.Name ?? "N/A",
+            authResult
+        );
+        return responseDto;
+    }
+
+    private async Task<User> ValidateUserAccountByEmail(string email)
+    {
+        User user = await _userRepo.FindFirstAsync(u => u.Email == email)
+            ?? throw new NotFoundException("User not found");
+        return user.IsDeleted || user.AccountStatus != AccountStatus.Active
+                ? throw new UnauthorizedException("User is not active")
+            : user.LockoutEndAt is not null && user.LockoutEndAt > DateTimeOffset.UtcNow
+                ? throw new UnauthorizedException("Account is locked, try again later")
+            : user;
+    }
+
+    private async Task GenerateOtpForUser(Guid userId)
+    {
+        string token = CryptoHelper.GenerateToken();
+        string hashedToken = CryptoHelper.Sha256(token);
+
+        UserSecurityToken userSecurityToken = new()
+        {
+            UserId = userId,
+            Purpose = SecurityTokenPurpose.TwoFactorOtp,
+            TokenHash = hashedToken,
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15),
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+        await unitOfWork.Repository<UserSecurityToken>().AddAsync(userSecurityToken);
+        await unitOfWork.CompleteAsync();
+
+        return;
+    }
+
+}

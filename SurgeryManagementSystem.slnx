@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="SurgeryManagementSystem.Core/SurgeryManagementSystem.Core.csproj" />
+  <Project Path="SurgeryManagementSystem.Repository/SurgeryManagementSystem.Repository.csproj" />
+  <Project Path="SurgeryManagementSystem.Service/SurgeryManagementSystem.Service.csproj" />
+  <Project Path="SurgeryManagementSystem.Api/SurgeryManagementSystem.Api.csproj" />
+  <Project Path="SurgeryManagementSystem.Shared/SurgeryManagementSystem.Shared.csproj" />
+</Solution>
