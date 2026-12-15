@@ -12,9 +12,9 @@ public class AesEncryptionService : IEncryptionService
     private const int TagSize = 16;
     private readonly byte[] _key;
 
-    public AesEncryptionService(IOptions<EncryptionSettings> options)
+    public AesEncryptionService(EncryptionSettings settings)
     {
-        _key = Convert.FromBase64String(options.Value.Key);
+        _key = Convert.FromBase64String(settings.Key);
         if (_key.Length != 32)
             throw new InvalidOperationException("Encryption key must be 32 bytes (base64).");
     }

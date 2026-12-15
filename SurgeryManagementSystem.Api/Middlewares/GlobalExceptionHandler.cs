@@ -15,6 +15,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
         var (status, title) = ex switch
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Not found"),
+            BadRequestException => (StatusCodes.Status400BadRequest, "Bad request"),
             UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict"),
             _ => (StatusCodes.Status500InternalServerError, "Server error"),

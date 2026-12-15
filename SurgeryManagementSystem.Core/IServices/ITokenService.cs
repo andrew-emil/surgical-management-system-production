@@ -5,6 +5,6 @@ namespace SurgeryManagementSystem.Core.IServices;
 
 public interface ITokenService
 {
-    AccessTokenResult GenerateAccessToken(User user);
+    AccessTokenResult GenerateAccessToken(User user, IReadOnlyCollection<string> permissions);
     RefreshTokenResult GenerateRefreshToken();
 }

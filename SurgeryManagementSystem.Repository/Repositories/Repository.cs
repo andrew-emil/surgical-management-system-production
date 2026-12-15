@@ -12,6 +12,10 @@ public class Repository<T>(AppDbContext context) : IRepository<T> where T : clas
 
     public void Delete(T entity) => _dbContext.Set<T>().Remove(entity);
 
+    public void DeleteRange(IEnumerable<T> entities) => _dbContext.Set<T>().RemoveRange(entities);
+
+    public IQueryable<T> Query() => _dbContext.Set<T>().AsQueryable();
+
     public async Task<IEnumerable<T>> GetAllAsync() =>
         await _dbContext.Set<T>().ToListAsync();
 

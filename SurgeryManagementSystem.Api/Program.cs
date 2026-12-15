@@ -1,5 +1,13 @@
+using DotNetEnv.Configuration;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 using SurgeryManagementSystem.Api.Middlewares;
+using SurgeryManagementSystem.Api.Security;
+using SurgeryManagementSystem.Api.Seeding;
+using SurgeryManagementSystem.Core.Authorization;
 using SurgeryManagementSystem.Repository;
 using SurgeryManagementSystem.Service;
 using SurgeryManagementSystem.Shared.Settings;
@@ -11,6 +19,8 @@ public static class Program
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+
+        builder.Configuration.AddDotNetEnv(".env");
 
         builder.Services.AddControllers();
 
@@ -27,17 +37,51 @@ public static class Program
             )
         );
 
-        builder.Services.Configure<EncryptionSettings>(
-            builder.Configuration.GetSection("Encryption")
-        );
-        builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("Jwt"));
-        builder.Services.Configure<CloudinarySettings>(
-            builder.Configuration.GetSection("Cloudinary")
-        );
-
         builder.Services.AddRouting(o => o.LowercaseUrls = true);
         builder.Services.AddRepositoryLayer();
         builder.Services.AddServiceLayer();
+
+        var jwt = new JwtSettings(builder.Configuration);
+        if (Encoding.UTF8.GetBytes(jwt.Key).Length < 32)
+            throw new InvalidOperationException("Jwt:Key must be at least 32 bytes.");
+
+        builder
+            .Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = jwt.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwt.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.Zero,
+                    NameClaimType = "sub",
+                    RoleClaimType = "role",
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = JwtEventHandlers.OnTokenValidated,
+                    OnChallenge = JwtEventHandlers.OnChallenge,
+                    OnForbidden = JwtEventHandlers.OnForbidden,
+                };
+            });
+
+        builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        builder.Services.AddAuthorization(options =>
+        {
+            foreach (PermissionDefinition permission in PermissionCodes.All)
+            {
+                options.AddPolicy(
+                    permission.Code,
+                    policy => policy.Requirements.Add(new PermissionRequirement(permission.Code))
+                );
+            }
+        });
 
         builder.Services.AddCors(options =>
             options.AddPolicy("AllowAll", builder =>
@@ -50,6 +94,8 @@ public static class Program
         );
 
         var app = builder.Build();
+
+        await IdentitySeeder.SeedAsync(app.Services);
 
         app.UseExceptionHandler();
         if (app.Environment.IsDevelopment())

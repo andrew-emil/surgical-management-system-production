@@ -3,14 +3,11 @@ using Microsoft.Extensions.Configuration;
 namespace SurgeryManagementSystem.Shared.Settings;
 
 public class JwtSettings(IConfiguration configuration)
+    : ConfigurationSettingsBase(configuration, "Jwt")
 {
-    public string Key => configuration.GetSection("Jwt").GetValue<string>("Key") ?? string.Empty;
-    public string Issuer =>
-        configuration.GetSection("Jwt").GetValue<string>("Issuer") ?? string.Empty;
-    public string Audience =>
-        configuration.GetSection("Jwt").GetValue<string>("Audience") ?? string.Empty;
-    public int AccessTokenExpirationMinutes =>
-        configuration.GetSection("Jwt").GetValue<int>("AccessTokenExpirationMinutes");
-    public int RefreshTokenExpirationDays =>
-        configuration.GetSection("Jwt").GetValue<int>("RefreshTokenExpirationDays");
+    public string Key => GetRequiredString(nameof(Key));
+    public string Issuer => GetRequiredString(nameof(Issuer));
+    public string Audience => GetRequiredString(nameof(Audience));
+    public int AccessTokenExpirationMinutes => GetInt(nameof(AccessTokenExpirationMinutes), 15);
+    public int RefreshTokenExpirationDays => GetInt(nameof(RefreshTokenExpirationDays), 90);
 }

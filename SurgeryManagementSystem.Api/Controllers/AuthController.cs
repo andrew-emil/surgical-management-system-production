@@ -1,8 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SurgeryManagementSystem.Core.Entities;
-using SurgeryManagementSystem.Service.Services.AuthServices;
+using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Shared.ApiResponses;
 using SurgeryManagementSystem.Shared.DTOs.Auth;
 using SurgeryManagementSystem.Shared.Exceptions;
@@ -11,49 +10,66 @@ namespace SurgeryManagementSystem.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(AuthService authService) : ControllerBase
+public class AuthController(IAuthService authService) : ControllerBase
 {
     private const string RefreshCookie = "refreshToken";
     private const string CookiePath = "/api/auth";
 
     private IPAddress ClientIp => HttpContext.Connection.RemoteIpAddress ?? IPAddress.None;
 
-    [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] string email, [FromBody] string password)
+    [HttpPost("login"), AllowAnonymous]
+    public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
-        User user = await authService.LoginAsync(email, password);
-        return Ok(user);
+        await authService.LoginAsync(dto.Email, dto.Password);
+        return Ok(new { message = "Verification code sent" });
     }
 
-    [HttpPost("register")]
+    [HttpPost("register"), AllowAnonymous]
     public async Task<IActionResult> Register([FromBody] UserRegistrationDto userDto)
     {
         string userId = await authService.RegisterAsync(userDto);
         return Created(userId, userDto);
     }
 
-    [HttpPost("reset-password")]
+    [HttpPost("reset-password"), AllowAnonymous]
     public async Task<IActionResult> ResetPassword([FromBody] UserResetPasswordDto dto)
     {
         string userId = await authService.ResetPasswordAsync(dto);
         return Ok(userId);
     }
 
-    [HttpPatch("forget-password")]
-    public async Task<IActionResult> ForgetPassword(
-        [FromBody] string email,
-        [FromHeader] IPAddress iPAddress
-    )
+    [HttpPatch("forget-password"), AllowAnonymous]
+    public async Task<IActionResult> ForgetPassword([FromBody] ForgetPasswordRequestDto dto)
     {
-        await authService.ForgetPasswordAsync(email, iPAddress);
+        await authService.ForgetPasswordAsync(dto.Email, ClientIp);
         return Ok();
     }
 
-    [HttpPost("verify")]
-    public async Task<IActionResult> VerifyOtpCode([FromBody] string email, [FromBody] string code)
+    [HttpPost("verify"), AllowAnonymous]
+    public async Task<IActionResult> VerifyOtpCode([FromBody] VerifyOtpRequestDto dto)
     {
-        VerifyEmailResponseDto responseDto = await authService.VerifyOtpAsync(email, code);
-        return Ok(responseDto);
+        VerifyEmailResponseDto response = await authService.VerifyOtpAsync(
+            dto.Code,
+            dto.Email,
+            ClientIp,
+            Request.Headers.UserAgent.ToString()
+        );
+
+        // The refresh token only travels in the HttpOnly cookie, never in the body.
+        SetRefreshCookie(
+            response.AuthResult.RefreshToken,
+            response.AuthResult.RefreshTokenExpiresAt
+        );
+        return Ok(
+            response with
+            {
+                AuthResult = new AuthResult(
+                    response.AuthResult.Token,
+                    string.Empty,
+                    response.AuthResult.RefreshTokenExpiresAt
+                ),
+            }
+        );
     }
 
     [HttpPost("refresh"), AllowAnonymous]

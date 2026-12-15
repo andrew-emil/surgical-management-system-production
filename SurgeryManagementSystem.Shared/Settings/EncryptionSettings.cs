@@ -1,6 +1,9 @@
+using Microsoft.Extensions.Configuration;
+
 namespace SurgeryManagementSystem.Shared.Settings;
 
-public class EncryptionSettings
+public class EncryptionSettings(IConfiguration configuration)
+    : ConfigurationSettingsBase(configuration, "Encryption")
 {
-    public string Key { get; set; } = string.Empty;
+    public string Key => GetRequiredString(nameof(Key));
 }

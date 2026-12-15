@@ -1,8 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using Microsoft.Extensions.Options;
+
 using Microsoft.IdentityModel.Tokens;
+
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Shared.DTOs.Auth;
@@ -16,9 +17,9 @@ public class TokenService : ITokenService
     private readonly JwtSettings _settings;
     private readonly byte[] _key;
 
-    public TokenService(IOptions<JwtSettings> options)
+    public TokenService(JwtSettings settings)
     {
-        _settings = options.Value;
+        _settings = settings;
         _key = Encoding.UTF8.GetBytes(_settings.Key);
 
         if (_key.Length < 32)
@@ -29,7 +30,7 @@ public class TokenService : ITokenService
             throw new InvalidOperationException("Refresh token expiration must be greater than zero.");
     }
 
-    public AccessTokenResult GenerateAccessToken(User user)
+    public AccessTokenResult GenerateAccessToken(User user, IReadOnlyCollection<string> permissions)
     {
         string jwtId = Guid.NewGuid().ToString();
         DateTime utcNow = DateTime.UtcNow;
@@ -47,7 +48,10 @@ public class TokenService : ITokenService
             claims.Add(new("role_id", roleId.ToString()));
 
         if (!string.IsNullOrWhiteSpace(user.Role?.Name))
-            claims.Add(new(ClaimTypes.Role, user.Role.Name));
+            claims.Add(new("role", user.Role.Name));
+
+        foreach (string permission in permissions.Distinct())
+            claims.Add(new("permission", permission));
 
         var signingCredentials = new SigningCredentials(
             new SymmetricSecurityKey(_key),

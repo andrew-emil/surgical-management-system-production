@@ -1,8 +1,11 @@
+using Microsoft.Extensions.Configuration;
+
 namespace SurgeryManagementSystem.Shared.Settings;
 
-public class CloudinarySettings
+public class CloudinarySettings(IConfiguration configuration)
+    : ConfigurationSettingsBase(configuration, "Cloudinary")
 {
-    public string CloudName { get; set; } = string.Empty;
-    public string ApiKey { get; set; } = string.Empty;
-    public string ApiSecret { get; set; } = string.Empty;
+    public string CloudName => GetRequiredString(nameof(CloudName));
+    public string ApiKey => GetRequiredString(nameof(ApiKey));
+    public string ApiSecret => GetRequiredString(nameof(ApiSecret));
 }

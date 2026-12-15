@@ -11,4 +11,6 @@ public interface IRepository<T> where T : class
     Task AddAsync(T entity); // Returns Task, not Task<T>
     void Update(T entity);
     void Delete(T entity);
+    void DeleteRange(IEnumerable<T> entities);
+    IQueryable<T> Query();
 }

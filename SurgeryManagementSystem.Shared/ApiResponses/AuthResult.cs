@@ -6,12 +6,8 @@ public record AuthResult(
     DateTimeOffset RefreshTokenExpiresAt
 )
 {
-    private string _token1;
-    private string _token2;
-
-    public AuthResult(string token1, string token2)
+    public AuthResult(string token, string refreshToken)
+        : this(token, refreshToken, default)
     {
-        _token1 = token1;
-        _token2 = token2;
     }
 }

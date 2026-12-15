@@ -10,9 +10,8 @@ public class CloudinaryImageStorage : IImageStore
 {
     private readonly Cloudinary _cloudinary;
 
-    public CloudinaryImageStorage(IOptions<CloudinarySettings> o)
+    public CloudinaryImageStorage(CloudinarySettings s)
     {
-        var s = o.Value;
         _cloudinary = new Cloudinary(new Account(s.CloudName, s.ApiKey, s.ApiSecret))
         {
             Api = { Secure = true },

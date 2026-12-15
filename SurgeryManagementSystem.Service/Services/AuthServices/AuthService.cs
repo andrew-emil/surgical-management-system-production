@@ -1,7 +1,9 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using SurgeryManagementSystem.Core;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
+using SurgeryManagementSystem.Core.Events;
 using SurgeryManagementSystem.Core.IRepositories;
 using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Shared.ApiResponses;
@@ -14,10 +16,14 @@ namespace SurgeryManagementSystem.Service.Services.AuthServices;
 public class AuthService(
     IUnitOfWork unitOfWork,
     IPasswordService passwordService,
-    ITokenService tokenService
+    ITokenService tokenService,
+    IPermissionProvider permissionProvider,
+    IEventPublisher eventPublisher
 ) : IAuthService
 {
     private const int MaxFailedAccessAttempts = 5;
+    private const int OtpExpirationMinutes = 15;
+    private const int PasswordResetExpirationMinutes = 15;
     private readonly IRepository<User> _userRepo = unitOfWork.Repository<User>();
 
     public async Task ForgetPasswordAsync(string email, IPAddress ipAddress)
@@ -36,7 +42,7 @@ public class AuthService(
             UserId = user.Id,
             Purpose = SecurityTokenPurpose.PasswordReset,
             TokenHash = hashedToken,
-            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15),
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(PasswordResetExpirationMinutes),
             CreatedByIp = ipAddress,
             CreatedAt = DateTimeOffset.UtcNow,
         };
@@ -44,7 +50,15 @@ public class AuthService(
         await unitOfWork.Repository<UserSecurityToken>().AddAsync(securityToken);
         await unitOfWork.CompleteAsync();
 
-        //TODO: send email
+        await eventPublisher.PublishAsync(
+            new PasswordResetRequestedEvent(
+                user.Id,
+                user.Email,
+                user.FirstName,
+                token,
+                PasswordResetExpirationMinutes
+            )
+        );
 
         return;
     }
@@ -67,7 +81,11 @@ public class AuthService(
         }
 
         _userRepo.Update(user);
-        await GenerateOtpForUser(user.Id);
+        string otp = await GenerateOtpForUser(user.Id);
+
+        await eventPublisher.PublishAsync(
+            new UserLoggedInEvent(user.Id, user.Email, user.FirstName, otp, OtpExpirationMinutes)
+        );
 
         return user;
     }
@@ -164,7 +182,8 @@ public class AuthService(
         if (user.RoleId is int roleId && user.Role is null)
             user.Role = await unitOfWork.Repository<Role>().FindFirstAsync(r => r.Id == roleId);
 
-        var accessToken = tokenService.GenerateAccessToken(user);
+        var permissions = await permissionProvider.GetPermissionCodesAsync(user.RoleId);
+        var accessToken = tokenService.GenerateAccessToken(user, permissions);
         var rotatedRefresh = tokenService.GenerateRefreshToken();
 
         var newRefreshToken = new RefreshToken
@@ -239,52 +258,87 @@ public class AuthService(
     public async Task<string> ResetPasswordAsync(UserResetPasswordDto userResetPasswordDto)
     {
         var extUser = await ValidateUserAccountByEmail(userResetPasswordDto.Email);
-        var userSecurityToken = await unitOfWork
-            .Repository<UserSecurityToken>()
-            .FindFirstAsync(u =>
-                u.UserId == extUser.Id && u.Purpose == SecurityTokenPurpose.PasswordReset
-            )
-            ?? throw new NotFoundException("Security token not found");
+        var userSecurityToken = await GetLatestActiveSecurityTokenAsync(
+            extUser.Id,
+            SecurityTokenPurpose.PasswordReset
+        );
         if (userSecurityToken.TokenHash != CryptoHelper.Sha256(userResetPasswordDto.Token))
             throw new UnauthorizedException("Invalid security token");
-        if (userSecurityToken.ExpiresAt <= DateTimeOffset.UtcNow)
-            throw new UnauthorizedException("Security token has expired");
 
+        var utcNow = DateTimeOffset.UtcNow;
         var hashedPassword = passwordService.Hash(userResetPasswordDto.NewPassword);
         extUser.PasswordHash = hashedPassword;
-        extUser.UpdatedAt = DateTimeOffset.UtcNow;
-        userSecurityToken.ConsumedAt = DateTimeOffset.UtcNow;
-        _userRepo.Update(extUser);
-        unitOfWork.Repository<UserSecurityToken>().Update(userSecurityToken);
+        extUser.UpdatedAt = utcNow;
+        extUser.TokenVersion++; // invalidates every issued access token
+        userSecurityToken.ConsumedAt = utcNow;
+
+        var activeRefreshTokens = await unitOfWork
+            .Repository<RefreshToken>()
+            .FindAsync(t => t.UserId == extUser.Id && t.RevokedAt == null);
+        foreach (var refreshToken in activeRefreshTokens)
+        {
+            refreshToken.RevokedAt = utcNow;
+            refreshToken.RevocationReason = RefreshTokenRevocationReason.PasswordChanged;
+        }
+
         await unitOfWork.CompleteAsync();
 
         return extUser.Id.ToString();
     }
 
-    public async Task<VerifyEmailResponseDto> VerifyOtpAsync(string otp, string email)
+    public async Task<VerifyEmailResponseDto> VerifyOtpAsync(
+        string otp,
+        string email,
+        IPAddress ipAddress,
+        string? userAgent
+    )
     {
         var user = await ValidateUserAccountByEmail(email);
-        var userSecurityToken = await unitOfWork
-            .Repository<UserSecurityToken>()
-            .FindFirstAsync(u =>
-                u.UserId == user.Id && u.Purpose == SecurityTokenPurpose.TwoFactorOtp
-            )
-            ?? throw new NotFoundException("Security token not found");
-        if (userSecurityToken.TokenHash != CryptoHelper.Sha256(otp))
-            throw new UnauthorizedException("Invalid security token");
-        if (userSecurityToken.ExpiresAt <= DateTimeOffset.UtcNow)
-            throw new UnauthorizedException("Security token has expired");
+        var userSecurityToken = await GetLatestActiveSecurityTokenAsync(
+            user.Id,
+            SecurityTokenPurpose.TwoFactorOtp
+        );
 
+        if (userSecurityToken.TokenHash != CryptoHelper.Sha256(otp))
+        {
+            userSecurityToken.AttemptCount++;
+            await unitOfWork.CompleteAsync();
+            throw new UnauthorizedException("Invalid security token");
+        }
+
+        var utcNow = DateTimeOffset.UtcNow;
+        userSecurityToken.ConsumedAt = utcNow;
         user.LockoutEndAt = null;
         user.FailedLoginAttempts = 0;
-        user.LastLoginAt = DateTimeOffset.UtcNow;
-        _userRepo.Update(user);
-        await unitOfWork.CompleteAsync();
+        user.LastLoginAt = utcNow;
 
-        var accessToken = tokenService.GenerateAccessToken(user);
+        if (user.RoleId is int roleId && user.Role is null)
+            user.Role = await unitOfWork.Repository<Role>().FindFirstAsync(r => r.Id == roleId);
+
+        var permissions = await permissionProvider.GetPermissionCodesAsync(user.RoleId);
+        var accessToken = tokenService.GenerateAccessToken(user, permissions);
         var refreshToken = tokenService.GenerateRefreshToken();
 
-        AuthResult authResult = new(accessToken.Token, refreshToken.Token);
+        await unitOfWork
+            .Repository<RefreshToken>()
+            .AddAsync(
+                new RefreshToken
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user.Id,
+                    TokenHash = refreshToken.TokenHash,
+                    TokenFamilyId = Guid.NewGuid(),
+                    JwtId = accessToken.JwtId,
+                    CreatedAt = utcNow,
+                    ExpiresAt = refreshToken.ExpiresAt,
+                    CreatedByIp = ipAddress,
+                    UserAgent = userAgent is { Length: > 512 } ? userAgent[..512] : userAgent,
+                }
+            );
+
+        await unitOfWork.CompleteAsync();
+
+        AuthResult authResult = new(accessToken.Token, refreshToken.Token, refreshToken.ExpiresAt);
 
         VerifyEmailResponseDto responseDto = new(
             user.Id,
@@ -298,6 +352,27 @@ public class AuthService(
         return responseDto;
     }
 
+    private async Task<UserSecurityToken> GetLatestActiveSecurityTokenAsync(
+        Guid userId,
+        SecurityTokenPurpose purpose
+    )
+    {
+        var token = await unitOfWork
+            .Repository<UserSecurityToken>()
+            .Query()
+            .Where(t => t.UserId == userId && t.Purpose == purpose && t.ConsumedAt == null)
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync()
+            ?? throw new NotFoundException("Security token not found");
+
+        if (token.ExpiresAt <= DateTimeOffset.UtcNow)
+            throw new UnauthorizedException("Security token has expired");
+        if (token.AttemptCount >= token.MaxAttempts)
+            throw new UnauthorizedException("Too many attempts, request a new code");
+
+        return token;
+    }
+
     private async Task<User> ValidateUserAccountByEmail(string email)
     {
         User user = await _userRepo.FindFirstAsync(u => u.Email == email)
@@ -309,24 +384,24 @@ public class AuthService(
             : user;
     }
 
-    private async Task GenerateOtpForUser(Guid userId)
+    private async Task<string> GenerateOtpForUser(Guid userId)
     {
-        string token = CryptoHelper.GenerateToken();
-        string hashedToken = CryptoHelper.Sha256(token);
+        string otp = CryptoHelper.GenerateOtp();
+        string hashedToken = CryptoHelper.Sha256(otp);
 
         UserSecurityToken userSecurityToken = new()
         {
             UserId = userId,
             Purpose = SecurityTokenPurpose.TwoFactorOtp,
             TokenHash = hashedToken,
-            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15),
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(OtpExpirationMinutes),
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
         await unitOfWork.Repository<UserSecurityToken>().AddAsync(userSecurityToken);
         await unitOfWork.CompleteAsync();
 
-        return;
+        return otp;
     }
 
 }

@@ -11,7 +11,12 @@ public interface IAuthService
     Task<string> RegisterAsync(UserRegistrationDto userRegistrationDto);
     Task ForgetPasswordAsync(string email, IPAddress ipAddress);
     Task<string> ResetPasswordAsync(UserResetPasswordDto userResetPasswordDto);
-    Task<VerifyEmailResponseDto> VerifyOtpAsync(string otp, string email);
+    Task<VerifyEmailResponseDto> VerifyOtpAsync(
+        string otp,
+        string email,
+        IPAddress ipAddress,
+        string? userAgent
+    );
     Task<AuthResult> RefreshTokenAsync(string refreshToken, IPAddress ipAddress);
     Task LogoutAsync(string refreshToken, IPAddress ipAddress);
 }
