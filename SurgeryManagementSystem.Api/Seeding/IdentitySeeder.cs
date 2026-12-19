@@ -8,12 +8,53 @@ using SurgeryManagementSystem.Repository;
 namespace SurgeryManagementSystem.Api.Seeding;
 
 /// <summary>
-/// Idempotent startup seeding: permission catalog, the system "Admin" role (always holds every
-/// permission) and an optional bootstrap admin user driven by the "Seed" configuration section.
+/// Idempotent startup seeding: permission catalog, system/clinical role hierarchy,
+/// affiliations with departments, and bootstrap admin user.
 /// </summary>
 public static class IdentitySeeder
 {
     public const string AdminRoleName = "Admin";
+
+    private sealed record AffiliationSeed(
+        string Name,
+        InstitutionType InstitutionType,
+        string Address,
+        string City,
+        string Country,
+        string CountryCode,
+        string[] Departments
+    );
+
+    private static readonly IReadOnlyList<AffiliationSeed> SeedAffiliations =
+    [
+        new(
+            "Cairo University Hospitals (Kasr Al-Ainy)",
+            InstitutionType.Hospital,
+            "Al-Manial St",
+            "Cairo",
+            "Egypt",
+            "EG",
+            ["General Surgery", "Orthopedic Surgery", "Cardiothoracic Surgery", "Neurosurgery"]
+        ),
+        new(
+            "Ain Shams University Specialized Hospital",
+            InstitutionType.University,
+            "El-Khalifa El-Maamoun St",
+            "Cairo",
+            "Egypt",
+            "EG",
+            ["General Surgery", "Vascular Surgery", "Plastic & Reconstructive Surgery"]
+        ),
+        new(
+            "Alexandria Main University Hospital",
+            InstitutionType.Hospital,
+            "Champollion St, Al-Azarita",
+            "Alexandria",
+            "Egypt",
+            "EG",
+            ["General Surgery", "Pediatric Surgery"]
+        ),
+    ];
 
     public static async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
@@ -37,6 +78,8 @@ public static class IdentitySeeder
 
             await SeedPermissionsAsync(db, ct);
             Role adminRole = await SeedAdminRoleAsync(db, ct);
+            await SeedRolesAsync(db, ct);
+            await SeedAffiliationsAndDepartmentsAsync(db, ct);
             await SeedAdminUserAsync(
                 db,
                 scope.ServiceProvider.GetRequiredService<IConfiguration>(),
@@ -129,6 +172,158 @@ public static class IdentitySeeder
         return role;
     }
 
+    private static async Task SeedRolesAsync(AppDbContext db, CancellationToken ct)
+    {
+        (Role consultant, bool consultantCreated) = await EnsureRoleAsync(
+            db,
+            "Consultant",
+            "Attending consultant surgeon",
+            isSystemRole: true,
+            hierarchyLevel: 0,
+            parentRoleId: null,
+            ct
+        );
+
+        if (consultantCreated)
+        {
+            Permission? rolesManagePermission = await db.Permissions.FirstOrDefaultAsync(
+                p => p.Code == PermissionCodes.RolesManage,
+                ct
+            );
+
+            if (rolesManagePermission is not null)
+            {
+                db.RolePermissions.Add(
+                    new RolePermission
+                    {
+                        RoleId = consultant.Id,
+                        PermissionId = rolesManagePermission.Id,
+                        GrantedAt = DateTimeOffset.UtcNow,
+                    }
+                );
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        (Role seniorResident, _) = await EnsureRoleAsync(
+            db,
+            "Senior Resident",
+            "Senior surgical resident",
+            isSystemRole: false,
+            hierarchyLevel: 1,
+            parentRoleId: consultant.Id,
+            ct
+        );
+
+        (Role juniorResident, _) = await EnsureRoleAsync(
+            db,
+            "Junior Resident",
+            "Junior surgical resident",
+            isSystemRole: false,
+            hierarchyLevel: 2,
+            parentRoleId: seniorResident.Id,
+            ct
+        );
+
+        _ = await EnsureRoleAsync(
+            db,
+            "Intern",
+            "Surgical intern",
+            isSystemRole: false,
+            hierarchyLevel: 3,
+            parentRoleId: juniorResident.Id,
+            ct
+        );
+    }
+
+    private static async Task<(Role Role, bool Created)> EnsureRoleAsync(
+        AppDbContext db,
+        string name,
+        string description,
+        bool isSystemRole,
+        int hierarchyLevel,
+        int? parentRoleId,
+        CancellationToken ct
+    )
+    {
+        Role? existing = await db.Roles.FirstOrDefaultAsync(r => r.Name == name, ct);
+        if (existing is not null)
+            return (existing, false);
+
+        Role role = new()
+        {
+            Name = name,
+            Description = description,
+            IsSystemRole = isSystemRole,
+            HierarchyLevel = hierarchyLevel,
+            ParentRoleId = parentRoleId,
+        };
+        db.Roles.Add(role);
+        await db.SaveChangesAsync(ct);
+
+        return (role, true);
+    }
+
+    private static async Task SeedAffiliationsAndDepartmentsAsync(
+        AppDbContext db,
+        CancellationToken ct
+    )
+    {
+        foreach (AffiliationSeed seed in SeedAffiliations)
+        {
+            Affiliation? affiliation = await db.Affiliations.FirstOrDefaultAsync(
+                a =>
+                    !a.IsDeleted
+                    && a.Name == seed.Name
+                    && a.City == seed.City
+                    && a.Country == seed.Country,
+                ct
+            );
+
+            if (affiliation is null)
+            {
+                affiliation = new Affiliation
+                {
+                    Name = seed.Name,
+                    InstitutionType = seed.InstitutionType,
+                    Address = seed.Address,
+                    City = seed.City,
+                    Country = seed.Country,
+                    CountryCode = seed.CountryCode,
+                    LogoUrl = null,
+                };
+                db.Affiliations.Add(affiliation);
+                await db.SaveChangesAsync(ct);
+            }
+
+            HashSet<string> existingDepartments = (
+                await db
+                    .Departments.Where(d => !d.IsDeleted && d.AffiliationId == affiliation.Id)
+                    .Select(d => d.Name)
+                    .ToListAsync(ct)
+            ).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            bool addedDepartments = false;
+            foreach (string departmentName in seed.Departments)
+            {
+                if (existingDepartments.Contains(departmentName))
+                    continue;
+
+                db.Departments.Add(
+                    new Department
+                    {
+                        AffiliationId = affiliation.Id,
+                        Name = departmentName,
+                    }
+                );
+                addedDepartments = true;
+            }
+
+            if (addedDepartments)
+                await db.SaveChangesAsync(ct);
+        }
+    }
+
     private static async Task SeedAdminUserAsync(
         AppDbContext db,
         IConfiguration configuration,
@@ -138,21 +333,27 @@ public static class IdentitySeeder
         CancellationToken ct
     )
     {
-        string? email = configuration["Seed:AdminEmail"];
-        string? password = configuration["Seed:AdminPassword"];
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-            return;
+        string email = GetConfigOrDefault(configuration["Seed:AdminEmail"], "admin@example.com").Trim();
+        string password = GetConfigOrDefault(configuration["Seed:AdminPassword"], "admin.123");
+        string firstName = GetConfigOrDefault(configuration["Seed:AdminFirstName"], "Andrew").Trim();
+        string lastName = GetConfigOrDefault(configuration["Seed:AdminLastName"], "Emil").Trim();
+        string phoneNumber = GetConfigOrDefault(configuration["Seed:AdminPhone"], "+201204936350").Trim();
 
-        if (await db.Users.AnyAsync(u => u.Email == email, ct))
+        bool adminExists = await db.Users.AnyAsync(
+            u => !u.IsDeleted && (u.RoleId == adminRole.Id || u.Email == email),
+            ct
+        );
+
+        if (adminExists)
             return;
 
         db.Users.Add(
             new User
             {
-                FirstName = configuration["Seed:AdminFirstName"] ?? "System",
-                LastName = configuration["Seed:AdminLastName"] ?? "Admin",
-                Email = email.Trim(),
-                PhoneNumber = configuration["Seed:AdminPhone"] ?? "+10000000000",
+                FirstName = firstName,
+                LastName = lastName,
+                Email = email,
+                PhoneNumber = phoneNumber,
                 PasswordHash = passwordService.Hash(password),
                 RoleId = adminRole.Id,
                 AccountStatus = AccountStatus.Active,
@@ -162,4 +363,7 @@ public static class IdentitySeeder
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Bootstrap admin user {Email} created.", email);
     }
+
+    private static string GetConfigOrDefault(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value;
 }

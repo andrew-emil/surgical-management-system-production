@@ -362,7 +362,8 @@ public class UserService(
                     user.Affiliation.Name,
                     user.Affiliation.Address,
                     user.Affiliation.City,
-                    user.Affiliation.Country
+                    user.Affiliation.Country,
+                    user.Affiliation.LogoUrl
                 ),
             user.TotalVerifiedProcedures,
             user.AveragePerformanceRating,

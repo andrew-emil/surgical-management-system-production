@@ -219,7 +219,8 @@ public class DepartmentService(IUnitOfWork unitOfWork) : IDepartmentService
                     department.Affiliation.Id,
                     department.Affiliation.Name,
                     department.Affiliation.City,
-                    department.Affiliation.Country
+                    department.Affiliation.Country,
+                    department.Affiliation.LogoUrl
                 )
         );
 }

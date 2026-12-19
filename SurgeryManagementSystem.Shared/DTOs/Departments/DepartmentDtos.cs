@@ -2,7 +2,13 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SurgeryManagementSystem.Shared.DTOs.Departments;
 
-public record DepartmentAffiliationDto(int Id, string Name, string City, string Country);
+public record DepartmentAffiliationDto(
+    int Id,
+    string Name,
+    string City,
+    string Country,
+    string? LogoUrl
+);
 
 public record DepartmentResponseDto(
     int Id,

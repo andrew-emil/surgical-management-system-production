@@ -10,7 +10,8 @@ public record UserAffiliationDto(
     string Name,
     string Address,
     string City,
-    string Country
+    string Country,
+    string? LogoUrl
 );
 
 public record UserProfileDto(

@@ -28,6 +28,7 @@ public sealed class AffiliationConfiguration : IEntityTypeConfiguration<Affiliat
         builder.Property(a => a.City).HasColumnName("city").HasMaxLength(100).IsRequired();
         builder.Property(a => a.Country).HasColumnName("country").HasMaxLength(100).IsRequired();
         builder.Property(a => a.CountryCode).HasColumnName("country_code").HasColumnType("char(2)");
+        builder.Property(a => a.LogoUrl).HasColumnName("logo_url").HasMaxLength(500);
 
         builder.Property(a => a.IsDeleted).HasColumnName("is_deleted").HasDefaultValue(false);
         builder.Property(a => a.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

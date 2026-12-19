@@ -14,6 +14,11 @@ public class Affiliation : IAuditableEntity, ISoftDeletable
     public string Country { get; set; } = string.Empty;
     public string? CountryCode { get; set; }
 
+    /// <summary>
+    /// Local server storage URL (e.g. /uploads/affiliations/...) managed by LocalImageStorage.
+    /// </summary>
+    public string? LogoUrl { get; set; }
+
     public bool IsDeleted { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
