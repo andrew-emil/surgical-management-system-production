@@ -7,11 +7,15 @@ public static class PermissionCodes
     public const string AdminDashboardView = "admin.dashboard.view";
     public const string RolesManage = "roles.manage";
     public const string DepartmentsManage = "departments.manage";
+    public const string EquipmentsManage = "equipments.manage";
+    public const string NotificationsManage = "notifications.manage";
 
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
         new(AdminDashboardView, "Access admin dashboard", "Admin"),
         new(RolesManage, "Manage roles and permissions", "Roles"),
         new(DepartmentsManage, "Manage departments", "Departments"),
+        new(EquipmentsManage, "Manage surgical equipments", "Equipments"),
+        new(NotificationsManage, "Send and manage notifications", "Notifications"),
     ];
 }

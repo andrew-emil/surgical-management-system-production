@@ -22,7 +22,7 @@ public class EmailService(EmailSettings settings) : IEmailService
         message.Subject = subject;
         message.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
 
-        using var client = new SmtpClient();
+        await using var client = new SmtpClient();
         await client.ConnectAsync(settings.Server, settings.Port, SecureSocketOptions.StartTls, ct);
         await client.AuthenticateAsync(settings.Login, settings.ApiKey, ct); // username = login, password = SMTP key
         await client.SendAsync(message, ct);

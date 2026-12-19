@@ -59,14 +59,16 @@ public class User : IAuditableEntity, ISoftDeletable
     public Affiliation? Affiliation { get; set; }
     public Department? Department { get; set; }
 
-    public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
-    public ICollection<UserSecurityToken> SecurityTokens { get; set; } = new List<UserSecurityToken>();
-    public ICollection<Notification> Notifications { get; set; } = new List<Notification>();
-    public ICollection<UserProcedureProgress> ProcedureProgress { get; set; } = new List<UserProcedureProgress>();
-    public ICollection<Surgery> LedSurgeries { get; set; } = new List<Surgery>();
-    public ICollection<SurgeryTeamMember> SurgeryParticipations { get; set; } = new List<SurgeryTeamMember>();
-    public ICollection<SurgeryTrainingCredit> TrainingCredits { get; set; } = new List<SurgeryTrainingCredit>();
-    public ICollection<SurgeryParticipationRequest> SubmittedParticipationRequests { get; set; } = new List<SurgeryParticipationRequest>();
-    public ICollection<SurgeryParticipationRequest> AssignedParticipationRequests { get; set; } = new List<SurgeryParticipationRequest>();
-    public ICollection<SurgeryRating> SurgeryRatings { get; set; } = new List<SurgeryRating>();
+    public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
+    public ICollection<UserSecurityToken> SecurityTokens { get; set; } = [];
+    public ICollection<Notification> Notifications { get; set; } = [];
+    public ICollection<UserProcedureProgress> ProcedureProgress { get; set; } = [];
+    public ICollection<Surgery> LedSurgeries { get; set; } = [];
+    public ICollection<SurgeryTeamMember> SurgeryParticipations { get; set; } = [];
+    public ICollection<SurgeryTrainingCredit> TrainingCredits { get; set; } = [];
+    public ICollection<SurgeryParticipationRequest> SubmittedParticipationRequests { get; set; } =
+    [];
+    public ICollection<SurgeryParticipationRequest> AssignedParticipationRequests { get; set; } =
+    [];
+    public ICollection<SurgeryRating> SurgeryRatings { get; set; } = [];
 }

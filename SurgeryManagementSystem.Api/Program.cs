@@ -1,13 +1,16 @@
 using DotNetEnv.Configuration;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using SurgeryManagementSystem.Api.Middlewares;
+using SurgeryManagementSystem.Api.RealTime;
 using SurgeryManagementSystem.Api.Security;
 using SurgeryManagementSystem.Api.Seeding;
 using SurgeryManagementSystem.Core.Authorization;
+using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Repository;
 using SurgeryManagementSystem.Service;
 using SurgeryManagementSystem.Shared.Settings;
@@ -65,6 +68,7 @@ public static class Program
                 };
                 options.Events = new JwtBearerEvents
                 {
+                    OnMessageReceived = JwtEventHandlers.OnMessageReceived,
                     OnTokenValidated = JwtEventHandlers.OnTokenValidated,
                     OnChallenge = JwtEventHandlers.OnChallenge,
                     OnForbidden = JwtEventHandlers.OnForbidden,
@@ -82,6 +86,10 @@ public static class Program
                 );
             }
         });
+
+        builder.Services.AddSignalR();
+        builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
+        builder.Services.AddSingleton<INotificationRealtimePusher, SignalRNotificationPusher>();
 
         builder.Services.AddCors(options =>
             options.AddPolicy("AllowAll", builder =>
@@ -111,6 +119,7 @@ public static class Program
         app.UseAuthorization();
 
         app.MapControllers();
+        app.MapHub<NotificationHub>("/hubs/notifications");
 
         app.Run();
     }

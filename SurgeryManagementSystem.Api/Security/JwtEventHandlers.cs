@@ -8,6 +8,20 @@ namespace SurgeryManagementSystem.Api.Security;
 
 public static class JwtEventHandlers
 {
+    public static Task OnMessageReceived(MessageReceivedContext context)
+    {
+        if (
+            context.Request.Path.StartsWithSegments("/hubs/notifications")
+            && context.Request.Query.TryGetValue("access_token", out var accessToken)
+            && !string.IsNullOrWhiteSpace(accessToken)
+        )
+        {
+            context.Token = accessToken;
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     /// Rejects otherwise-valid tokens when the user was deleted/deactivated or the token
     /// version changed (password reset, permission change, role deletion).

@@ -76,9 +76,9 @@ public static class IdentitySeeder
                 return;
             }
 
-            await SeedPermissionsAsync(db, ct);
+            HashSet<string> newlyAddedPermissions = await SeedPermissionsAsync(db, ct);
             Role adminRole = await SeedAdminRoleAsync(db, ct);
-            await SeedRolesAsync(db, ct);
+            await SeedRolesAsync(db, newlyAddedPermissions, ct);
             await SeedAffiliationsAndDepartmentsAsync(db, ct);
             await SeedAdminUserAsync(
                 db,
@@ -95,12 +95,16 @@ public static class IdentitySeeder
         }
     }
 
-    private static async Task SeedPermissionsAsync(AppDbContext db, CancellationToken ct)
+    private static async Task<HashSet<string>> SeedPermissionsAsync(
+        AppDbContext db,
+        CancellationToken ct
+    )
     {
         HashSet<string> existing = (
             await db.Permissions.Select(p => p.Code).ToListAsync(ct)
-        ).ToHashSet();
+        ).ToHashSet(StringComparer.Ordinal);
 
+        HashSet<string> newlyAdded = new(StringComparer.Ordinal);
         foreach (PermissionDefinition definition in PermissionCodes.All)
         {
             if (existing.Contains(definition.Code))
@@ -114,9 +118,13 @@ public static class IdentitySeeder
                     Module = definition.Module,
                 }
             );
+            newlyAdded.Add(definition.Code);
         }
 
-        await db.SaveChangesAsync(ct);
+        if (newlyAdded.Count > 0)
+            await db.SaveChangesAsync(ct);
+
+        return newlyAdded;
     }
 
     private static async Task<Role> SeedAdminRoleAsync(AppDbContext db, CancellationToken ct)
@@ -172,7 +180,11 @@ public static class IdentitySeeder
         return role;
     }
 
-    private static async Task SeedRolesAsync(AppDbContext db, CancellationToken ct)
+    private static async Task SeedRolesAsync(
+        AppDbContext db,
+        HashSet<string> newlyAddedPermissions,
+        CancellationToken ct
+    )
     {
         (Role consultant, bool consultantCreated) = await EnsureRoleAsync(
             db,
@@ -184,23 +196,54 @@ public static class IdentitySeeder
             ct
         );
 
-        if (consultantCreated)
-        {
-            Permission? rolesManagePermission = await db.Permissions.FirstOrDefaultAsync(
-                p => p.Code == PermissionCodes.RolesManage,
-                ct
-            );
+        string[] defaultConsultantPermissions =
+        [
+            PermissionCodes.RolesManage,
+            PermissionCodes.EquipmentsManage,
+        ];
 
-            if (rolesManagePermission is not null)
+        List<string> targetCodes = consultantCreated
+            ? [.. defaultConsultantPermissions]
+            : defaultConsultantPermissions.Where(newlyAddedPermissions.Contains).ToList();
+
+        if (targetCodes.Count > 0)
+        {
+            HashSet<int> grantedIds = (
+                await db
+                    .RolePermissions.Where(rp => rp.RoleId == consultant.Id)
+                    .Select(rp => rp.PermissionId)
+                    .ToListAsync(ct)
+            ).ToHashSet();
+
+            List<int> toGrant = await db
+                .Permissions.Where(p => targetCodes.Contains(p.Code) && !grantedIds.Contains(p.Id))
+                .Select(p => p.Id)
+                .ToListAsync(ct);
+
+            if (toGrant.Count > 0)
             {
-                db.RolePermissions.Add(
-                    new RolePermission
-                    {
-                        RoleId = consultant.Id,
-                        PermissionId = rolesManagePermission.Id,
-                        GrantedAt = DateTimeOffset.UtcNow,
-                    }
-                );
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                foreach (int permissionId in toGrant)
+                {
+                    db.RolePermissions.Add(
+                        new RolePermission
+                        {
+                            RoleId = consultant.Id,
+                            PermissionId = permissionId,
+                            GrantedAt = now,
+                        }
+                    );
+                }
+
+                if (!consultantCreated)
+                {
+                    List<User> consultants = await db
+                        .Users.Where(u => u.RoleId == consultant.Id && !u.IsDeleted)
+                        .ToListAsync(ct);
+                    foreach (User user in consultants)
+                        user.TokenVersion++;
+                }
+
                 await db.SaveChangesAsync(ct);
             }
         }

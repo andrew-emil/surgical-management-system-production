@@ -6,7 +6,9 @@ using SurgeryManagementSystem.Service.Events.Handlers;
 using SurgeryManagementSystem.Service.Services.AuthServices;
 using SurgeryManagementSystem.Service.Services.DepartmentServices;
 using SurgeryManagementSystem.Service.Services.EmailService;
+using SurgeryManagementSystem.Service.Services.EquipmentServices;
 using SurgeryManagementSystem.Service.Services.ImageServices;
+using SurgeryManagementSystem.Service.Services.NotificationServices;
 using SurgeryManagementSystem.Service.Services.RoleServices;
 using SurgeryManagementSystem.Service.Services.UserServices;
 using SurgeryManagementSystem.Shared.Settings;
@@ -31,6 +33,8 @@ public static class ServiceDependencyInjection
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IDepartmentService, DepartmentService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<ISurgicalEquipmentService, SurgicalEquipmentService>();
+        services.AddScoped<INotificationService, NotificationService>();
 
         services.AddSingleton<EmailSettings>();
         services.AddSingleton<IEmailTemplateRenderer, EmailTemplateRenderer>();
@@ -41,6 +45,8 @@ public static class ServiceDependencyInjection
         services.AddHostedService<EventDispatcherBackgroundService>();
         services.AddScoped<IEventHandler<UserLoggedInEvent>, UserLoggedInOtpEmailHandler>();
         services.AddScoped<IEventHandler<PasswordResetRequestedEvent>, PasswordResetEmailHandler>();
+        services.AddScoped<IEventHandler<NotificationRequestedEvent>, NotificationRequestedEventHandler>();
+        services.AddScoped<IEventHandler<RoleNotificationRequestedEvent>, RoleNotificationRequestedEventHandler>();
 
         return services;
     }

@@ -215,29 +215,40 @@ public class AuthService(
     public async Task<string> RegisterAsync(UserRegistrationDto userRegistrationDto)
     {
         var extUser = await _userRepo.FindFirstAsync(u =>
-            u.Email == userRegistrationDto.Email || u.PhoneNumber == userRegistrationDto.PhoneNumber
+            !u.IsDeleted
+            && (
+                u.Email == userRegistrationDto.Email
+                || u.PhoneNumber == userRegistrationDto.PhoneNumber
+            )
         );
         if (extUser is not null)
             throw new ConflictException("User with this email or Phone Number already exist!");
 
         var affiliation = await unitOfWork
             .Repository<Affiliation>()
-            .FindFirstAsync(a => a.Id == userRegistrationDto.AffiliationId)
+            .FindFirstAsync(a => a.Id == userRegistrationDto.AffiliationId && !a.IsDeleted)
             ?? throw new NotFoundException("Affiliation not found");
 
         var department = await unitOfWork
             .Repository<Department>()
-            .FindFirstAsync(d => d.Id == userRegistrationDto.DepartmentId)
+            .FindFirstAsync(d => d.Id == userRegistrationDto.DepartmentId && !d.IsDeleted)
             ?? throw new NotFoundException("Department not found");
+
+        if (department.AffiliationId != affiliation.Id)
+            throw new BadRequestException("Selected department does not belong to the selected affiliation");
 
         var role = await unitOfWork
             .Repository<Role>()
             .FindFirstAsync(r => r.Id == userRegistrationDto.RoleId)
             ?? throw new NotFoundException("Role not found");
 
+        if (role.Name.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+            throw new BadRequestException("Cannot self-register with the Admin role");
+
         var hashedPassword = passwordService.Hash(userRegistrationDto.Password);
         var newUser = new User
         {
+            Id = Guid.NewGuid(),
             FirstName = userRegistrationDto.FirstName,
             LastName = userRegistrationDto.LastName,
             Email = userRegistrationDto.Email,
@@ -251,6 +262,17 @@ public class AuthService(
 
         await _userRepo.AddAsync(newUser);
         await GenerateOtpForUser(newUser.Id);
+
+        await eventPublisher.PublishAsync(
+            new RoleNotificationRequestedEvent(
+                RoleName: "Admin",
+                Type: NotificationType.AccountRegistration,
+                Title: "New Account Registration Pending Approval",
+                Message: $"{newUser.FirstName} {newUser.LastName} ({newUser.Email}) registered as {role.Name} in {department.Name} ({affiliation.Name}) and is awaiting approval.",
+                ReferenceEntityType: "User",
+                ReferenceEntityId: newUser.Id
+            )
+        );
 
         return newUser.Id.ToString();
     }
