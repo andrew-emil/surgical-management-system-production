@@ -1,42 +1,39 @@
+import { Alert, AlertTitle } from "@mui/material";
+import { useRef, useState, type FormEvent } from "react";
+import { useLocation } from "react-router-dom";
+
+import axiosClient from "../../axiosClient";
 import {
+	FormButton,
 	FormCard,
 	FormContainer,
-	FormTitle,
 	FormTextField,
-	FormButton,
+	FormTitle,
 } from "../../components/StyledComponents";
-import { Alert, AlertTitle } from "@mui/material";
-import { useRef } from "react";
-import { useState } from "react";
-import { useLocation } from "react-router-dom";
-import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 
 const AddDepartment = () => {
-	const [err, setErr] = useState(null);
-	const [msg, setMsg] = useState(null);
+	const [error, setError] = useState<string | null>(null);
+	const [message, setMessage] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
-	const nameRef = useRef();
+	const nameRef = useRef<HTMLInputElement | null>(null);
 	const location = useLocation();
-	const searchParams = new URLSearchParams(location.search);
-	const affiliationId = searchParams.get("id");
+	const affiliationId = new URLSearchParams(location.search).get("id");
 
-	const onSubmit = async (e) => {
-		e.preventDefault();
+	const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
 		setLoading(true);
-		setErr(null);
-		setMsg(null);
+		setError(null);
+		setMessage(null);
+
 		try {
-			const payload = {
-				affiliationId,
-				name: nameRef.current.value,
-			};
-			const response = await axiosClient.post("departments", payload, {
-				withCredentials: true,
-			});
-			const { data } = response;
-			setMsg(data.message);
-		} catch (err) {
-			setErr(err.response.data.message);
+			const { data } = await axiosClient.post<{ message?: string }>(
+				"departments",
+				{ affiliationId, name: nameRef.current?.value ?? "" }
+			);
+			setMessage(data.message ?? "Department added");
+		} catch (caught) {
+			setError(getApiMessage(caught, "The department could not be added."));
 		} finally {
 			setLoading(false);
 		}
@@ -45,16 +42,16 @@ const AddDepartment = () => {
 	return (
 		<FormContainer>
 			<FormCard sx={{ width: "400px", padding: "2rem" }}>
-				{err && (
+				{error && (
 					<Alert severity="error" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Error</AlertTitle>
-						{err}
+						{error}
 					</Alert>
 				)}
-				{msg && (
+				{message && (
 					<Alert severity="success" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Success</AlertTitle>
-						{msg}
+						{message}
 					</Alert>
 				)}
 				<FormTitle>Add New Department</FormTitle>

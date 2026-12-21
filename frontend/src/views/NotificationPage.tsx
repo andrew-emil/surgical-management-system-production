@@ -1,59 +1,40 @@
 import { Circle } from "@mui/icons-material";
 import { Box, Container, List, ListItem } from "@mui/material";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
-import { useStateContext } from "../context/contextprovider";
-import {
-	fetchNotifications,
-	markNotificationAsRead,
-} from "../services/apiNotification";
-import Notification from "./../components/Notification";
-import { useNotifications} from "./../hooks/useNotifications";
-import { checkNotificationType } from "./../utils/checkNotificationType";
+import { useNavigate } from "react-router-dom";
 
+import { markNotificationAsRead } from "../api/notifications";
+import { useNotifications } from "../hooks/useNotifications";
+import { checkNotificationType } from "../utils/checkNotificationType";
+import Notification from "./../components/Notification";
+
+/**
+ * The list itself comes from the hook (React Query for the first page, SignalR for new ones), so
+ * this page only renders and marks things read.
+ */
 const NotificationPage = () => {
 	const { notifications, unreadCount, setNotifications, setUnreadCount } =
 		useNotifications();
 	const navigate = useNavigate();
-	const [loading, setLoading] = useState(true);
 
-	const { user, socket } = useStateContext();
-
-	useEffect(() => {
-		if (!socket || !user) return;
-
-		socket.connect();
-		const userId = user.id;
-
-		socket.on(`notification:${userId}`, (notification) => {
-			setNotifications((prev) => [notification, ...prev]);
-		});
-		fetchNotifications(userId);
-
-		setLoading(false);
-		return () => {
-			socket.off(`notification:${userId}`);
-			socket.disconnect();
-		};
-	}, [setNotifications, setUnreadCount, socket, user]);
-
-	if (loading) return <div>Loading notifications...</div>;
-
-	const markAsRead = async (notificationId, type) => {
+	const markAsRead = async (notificationId: string, type?: string) => {
 		try {
-			await markNotificationAsRead(notificationId, user.id);
+			await markNotificationAsRead(notificationId);
 
 			setNotifications((prev) =>
-				prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+				prev.map((notification) =>
+					notification.id === notificationId
+						? { ...notification, read: true }
+						: notification
+				)
 			);
 			if (unreadCount > 0) {
 				setUnreadCount((prev) => prev - 1);
 			}
-			const navigatePath = checkNotificationType(type);
 
-			navigate(navigatePath);
-		} catch (error) {
-			console.error("Error marking notification as read:", error);
+			const navigatePath = checkNotificationType(type);
+			if (navigatePath) navigate(navigatePath);
+		} catch {
+			// A notification that could not be marked read stays unread; the next load retries.
 		}
 	};
 
@@ -79,7 +60,7 @@ const NotificationPage = () => {
 							alignItems: "flex-start",
 							cursor: "pointer",
 						}}
-						onClick={() => markAsRead(notification.id, notification.type)}>
+						onClick={() => void markAsRead(notification.id, notification.type)}>
 						<Box
 							sx={{
 								width: "100%",
@@ -111,7 +92,6 @@ const NotificationPage = () => {
 				))}
 				{notifications.length === 0 && (
 					<ListItem
-						disabled
 						sx={{
 							display: "flex",
 							justifyContent: "center",

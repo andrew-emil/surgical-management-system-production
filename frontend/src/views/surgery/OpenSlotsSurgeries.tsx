@@ -2,12 +2,23 @@ import { Box, CardHeader, Container, Divider } from "@mui/material";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Typography from "@mui/material/Typography";
-import { useLoaderData, useNavigation } from "react-router";
+import { useLoaderData } from "react-router";
+import { useNavigate } from "react-router-dom";
 import { FormButton } from "../../components/StyledComponents";
 
+/** What the old Node API returned for an open slot. Rewired with the surgery endpoints. */
+interface OpenSlotSurgery {
+	id: string;
+	surgeryName?: string;
+	hospital?: string;
+	availableSlot?: string;
+	department?: string;
+	leadSurgeon?: string;
+}
+
 export default function OpenSlotsSurgeries() {
-	const openSlots = useLoaderData();
-	const navigate = useNavigation();
+	const openSlots = useLoaderData() as OpenSlotSurgery[];
+	const navigate = useNavigate();
 
 	return (
 		<Container sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -27,10 +38,12 @@ export default function OpenSlotsSurgeries() {
 							/>
 							<Divider />
 							<CardContent>
-								<Box sx={{ display: "flex", justifyContent: "space-between" }}>
+								<Box
+									sx={{ display: "flex", justifyContent: "space-between" }}>
 									<Box display="flex" flexDirection="column" gap={1}>
 										<Typography variant="body1">
-											<strong>Available Slot:</strong> {surgery.availableSlot}
+											<strong>Available Slot:</strong>{" "}
+											{surgery.availableSlot}
 										</Typography>
 										<Typography variant="body1">
 											<strong>Department:</strong> {surgery.department}

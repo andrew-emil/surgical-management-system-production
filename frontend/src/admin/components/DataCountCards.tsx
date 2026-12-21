@@ -1,35 +1,52 @@
 import { useEffect, useState } from "react";
 import {
+	Alert,
+	AlertTitle,
+	Box,
 	Card,
 	CardContent,
-	Typography,
-	Skeleton,
-	Box,
 	Container,
 	Grid2,
-	AlertTitle,
-	Alert,
+	Skeleton,
+	Typography,
 } from "@mui/material";
-import axiosClient from "../../axiosClient";
-import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
 import BusinessIcon from "@mui/icons-material/Business";
+import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
 import PeopleIcon from "@mui/icons-material/People";
 
+import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
+
+/** The old Node API's dashboard counters. No .NET equivalent yet (see docs/PLAN.md section 10). */
+interface DashboardCounts {
+	doctorsCount?: number;
+	affiliationCount?: number;
+	consultantCount?: number;
+}
+
 const DataCountCard = () => {
-	const [dataCount, setDataCount] = useState(null);
+	const [dataCount, setDataCount] = useState<DashboardCounts | null>(null);
 	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState(null);
+	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
+		let active = true;
+
 		axiosClient
-			.get("admin/dashboard/data-count", { withCredentials: true })
+			.get<DashboardCounts>("admin/dashboard/data-count")
 			.then(({ data }) => {
-				setDataCount(data);
+				if (active) setDataCount(data);
 			})
-			.catch((err) => {
-				setError(err.message);
+			.catch((caught: unknown) => {
+				if (active) setError(getApiMessage(caught, "The counts could not be loaded."));
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (active) setLoading(false);
+			});
+
+		return () => {
+			active = false;
+		};
 	}, []);
 
 	if (loading) {
@@ -43,7 +60,7 @@ const DataCountCard = () => {
 				}}>
 				<Grid2 container spacing={2}>
 					{[1, 2, 3].map((_, index) => (
-						<Grid2 item sx={{ width: "15rem" }} key={index}>
+						<Grid2 sx={{ width: "15rem" }} key={index}>
 							<Skeleton variant="rectangular" width="100%" height={140} />
 						</Grid2>
 					))}
@@ -52,7 +69,7 @@ const DataCountCard = () => {
 		);
 	}
 
-	if (error) {
+	if (error || !dataCount) {
 		return (
 			<Container
 				sx={{
@@ -63,7 +80,7 @@ const DataCountCard = () => {
 				}}>
 				<Alert severity="error" sx={{ marginY: "1rem", width: "20rem" }}>
 					<AlertTitle>Error</AlertTitle>
-					{error}
+					{error ?? "The counts could not be loaded."}
 				</Alert>
 			</Container>
 		);
@@ -72,17 +89,17 @@ const DataCountCard = () => {
 	const cardData = [
 		{
 			title: "Doctors",
-			count: dataCount.doctorsCount,
+			count: dataCount.doctorsCount ?? 0,
 			icon: <LocalHospitalIcon fontSize="large" sx={{ marginRight: 1 }} />,
 		},
 		{
 			title: "Affiliations",
-			count: dataCount.affiliationCount,
+			count: dataCount.affiliationCount ?? 0,
 			icon: <BusinessIcon fontSize="large" sx={{ marginRight: 1 }} />,
 		},
 		{
 			title: "Consultants",
-			count: dataCount.consultantCount,
+			count: dataCount.consultantCount ?? 0,
 			icon: <PeopleIcon fontSize="large" sx={{ marginRight: 1 }} />,
 		},
 	];
@@ -97,7 +114,7 @@ const DataCountCard = () => {
 			}}>
 			<Grid2 container spacing={2}>
 				{cardData.map((card, index) => (
-					<Grid2 item sx={{ width: "15rem" }} key={index}>
+					<Grid2 sx={{ width: "15rem" }} key={index}>
 						<Card
 							sx={{
 								minHeight: 150,
