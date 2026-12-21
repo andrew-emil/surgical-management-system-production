@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
-import { AnimatePresence, motion, type HTMLMotionProps } from "motion/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
+
+import { motionTokens } from "../../theme/tokens";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -124,4 +126,36 @@ export function TactileBox({
 			{children}
 		</motion.div>
 	);
+}
+
+/**
+ * Counts a number up once, when it first appears. Uses the counter token for its duration and does
+ * nothing at all when the user asked for reduced motion, which is the one place a moving number
+ * could actually get in the way.
+ */
+export function CountUp({ value }: { value: number }) {
+	const prefersReduced = useReducedMotion();
+	const [display, setDisplay] = useState(prefersReduced ? value : 0);
+
+	useEffect(() => {
+		if (prefersReduced) {
+			setDisplay(value);
+			return;
+		}
+
+		const duration = motionTokens.counter.durationMs;
+		const startedAt = performance.now();
+		let frame = 0;
+
+		const tick = (now: number) => {
+			const progress = Math.min((now - startedAt) / duration, 1);
+			setDisplay(Math.round(value * progress));
+			if (progress < 1) frame = requestAnimationFrame(tick);
+		};
+
+		frame = requestAnimationFrame(tick);
+		return () => cancelAnimationFrame(frame);
+	}, [prefersReduced, value]);
+
+	return <>{display}</>;
 }

@@ -349,3 +349,14 @@
 		scroll-behavior: auto !important;
 	}
 }
+
+/* The only animation a data row gets: a 120ms fade, and the reduced-motion block above turns it off
+   like everything else. */
+@keyframes fadeIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}

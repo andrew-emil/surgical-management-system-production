@@ -94,7 +94,10 @@ export function DataTable<T>({
 
 						{!loading &&
 							rows.map((row) => (
-								<TableRow key={getRowId(row)} hover>
+								<TableRow
+									key={getRowId(row)}
+									hover
+									sx={{ animation: "fadeIn 120ms ease-out both" }}>
 									{columns.map((column) => (
 										<TableCell key={column.key} align={column.align}>
 											{column.render(row)}
@@ -115,7 +118,9 @@ export function DataTable<T>({
 					</TableBody>
 				</Table>
 			</TableContainer>
-			{footer && <Box sx={{ mt: 2 }}>{footer}</Box>}
+			{/* A pager over zero rows is a control with nothing to control, and it reads as a page
+			    that loaded badly. The footer only appears once there is something to page through. */}
+			{footer && !loading && rows.length > 0 && <Box sx={{ mt: 2 }}>{footer}</Box>}
 		</Box>
 	);
 }

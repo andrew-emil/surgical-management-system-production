@@ -17,6 +17,8 @@ import {
 } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 
+import { PageTransition } from "../ui/MotionPrimitives";
+
 export interface NavItem {
 	label: string;
 	to: string;
@@ -146,7 +148,9 @@ export function AppShell({ nav, title, children }: AppShellProps) {
 					py: { xs: 2, md: 4 },
 					mt: { xs: 7, md: 8 },
 				}}>
-				<Box sx={{ maxWidth: 1200, mx: "auto" }}>{children}</Box>
+				<Box sx={{ maxWidth: 1200, mx: "auto" }}>
+					<PageTransition>{children}</PageTransition>
+				</Box>
 			</Box>
 		</Box>
 	);

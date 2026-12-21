@@ -16,6 +16,7 @@ import PeopleIcon from "@mui/icons-material/People";
 
 import axiosClient from "../../axiosClient";
 import { getApiMessage } from "../../types/errors";
+import { CountUp } from "../../components/ui/MotionPrimitives";
 
 /** The old Node API's dashboard counters. No .NET equivalent yet (see docs/PLAN.md section 10). */
 interface DashboardCounts {
@@ -134,7 +135,7 @@ const DataCountCard = () => {
 									<Typography
 										variant="h4"
 										sx={{ fontWeight: "bold", marginTop: 1 }}>
-										{card.count}
+										<CountUp value={card.count} />
 									</Typography>
 								</Box>
 							</CardContent>

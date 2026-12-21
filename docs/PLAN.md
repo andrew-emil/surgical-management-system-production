@@ -491,6 +491,15 @@ Done when: each screen loads its data, performs its action, and its network log 
 paths, against a running API. Verified in the browser screen by screen, with the request path for the
 main action recorded in the commit.
 
+Two shapes this piece has to leave behind, noticed in the piece-2 screenshots:
+
+- A failed load must live in the table as `DataTable`'s error state with its retry, not in a snackbar
+  that fades and leaves a screen indistinguishable from one that loaded and found nothing. `UsersPage`
+  and `RolesPage` are the two screens still doing the snackbar version.
+- A pagination control must not render over zero rows. `DataTable` hides its footer when there is
+  nothing to page through; the screens that keep their own pager have to do the same until they move
+  onto it.
+
 **6. Evidence.** Screenshots under `docs/screens/phase5/`, one pair per screen per theme (before and
 after for the token pass, after only for the rewiring), and the Lighthouse JSON for the eight pages.
 They live in the repo so the review outlives the session. Verified by opening them, which is the point.
