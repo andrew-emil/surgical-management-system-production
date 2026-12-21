@@ -1,10 +1,19 @@
 import { Box, Card, CardContent, Divider, Typography } from "@mui/material";
-import { useLoaderData, useNavigation } from "react-router";
+import { useLoaderData, useNavigate } from "react-router";
 import { FormButton, FormContainer } from "../../components/StyledComponents";
+
+interface SurgeryListItem {
+	id: string | number;
+	name?: string;
+	date?: string;
+	time?: string;
+	stars?: number;
+	[key: string]: unknown;
+}
 
 export default function RequestManagement() {
 	const userSurgeries = useLoaderData();
-	const navigate = useNavigation();
+	const navigate = useNavigate();
 
 	return (
 		<FormContainer
@@ -15,7 +24,7 @@ export default function RequestManagement() {
 				gap: 2,
 				py: 4,
 			}}>
-			{userSurgeries.map((surgery, index) => (
+			{userSurgeries.map((surgery: SurgeryListItem, index: number) => (
 				<Card
 					key={index}
 					sx={{
@@ -36,7 +45,7 @@ export default function RequestManagement() {
 							gap={2}>
 							<Typography>
 								<strong>Date:</strong>{" "}
-								{new Date(surgery.date).toLocaleDateString()}
+								{new Date(String(surgery.date ?? "")).toLocaleDateString()}
 							</Typography>
 							<Typography>
 								<strong>Time:</strong> {surgery.time}
@@ -45,10 +54,10 @@ export default function RequestManagement() {
 								<strong>Stars:</strong> {surgery.stars}
 							</Typography>
 							<Typography>
-								<strong>ICD Code:</strong> {surgery.icdCode}
+								<strong>ICD Code:</strong> {String(surgery.icdCode ?? "")}
 							</Typography>
 							<Typography>
-								<strong>CPT Code:</strong> {surgery.cptCode}
+								<strong>CPT Code:</strong> {String(surgery.cptCode ?? "")}
 							</Typography>
 							<Box sx={{}}>
 								<FormButton

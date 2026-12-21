@@ -1,16 +1,16 @@
 import { createBrowserRouter } from "react-router-dom";
-import AddDepartment from "./admin/pages/AddDepartments";
-import AddRole from "./admin/pages/AddRole";
-import AdminDashboard from "./admin/pages/AdminDashboard";
-import AffiliationDetails from "./admin/pages/AffiliationDetails";
-import AffiliationPage from "./admin/pages/AffiliationPage";
-import CreateAffiliation from "./admin/pages/CreateAffiliation";
-import EditAffiliation from "./admin/pages/EditAffiliation";
-import EditDepartment from "./admin/pages/editDepartment";
-import EditRole from "./admin/pages/EditRole";
-import PendingUsers from "./admin/pages/PendingUsers";
-import RolesPage from "./admin/pages/RolesPage";
-import UsersPage from "./admin/pages/UsersPage";
+import AddDepartmentRaw from "./admin/pages/AddDepartments";
+import AddRoleRaw from "./admin/pages/AddRole";
+import AdminDashboardRaw from "./admin/pages/AdminDashboard";
+import AffiliationDetailsRaw from "./admin/pages/AffiliationDetails";
+import AffiliationPageRaw from "./admin/pages/AffiliationPage";
+import CreateAffiliationRaw from "./admin/pages/CreateAffiliation";
+import EditAffiliationRaw from "./admin/pages/EditAffiliation";
+import EditDepartmentRaw from "./admin/pages/editDepartment";
+import EditRoleRaw from "./admin/pages/EditRole";
+import PendingUsersRaw from "./admin/pages/PendingUsers";
+import RolesPageRaw from "./admin/pages/RolesPage";
+import UsersPageRaw from "./admin/pages/UsersPage";
 import AdminLayout from "./components/adminLayout";
 import DefaultLayout from "./components/DefaultLayout";
 import GuestLayout from "./components/GuestLayout";
@@ -34,8 +34,8 @@ import PostSurgery from "./views/surgery/postSurgery";
 import Surgeries from "./views/surgery/surgeries";
 import SurgeryDetails from "./views/surgery/SurgeryDetails";
 
-import AuditTrailTable from "./admin/pages/AuditTrailTable";
-import ReportsPanel from "./admin/pages/ReportPanel";
+import AuditTrailTableRaw from "./admin/pages/AuditTrailTable";
+import ReportsPanelRaw from "./admin/pages/ReportPanel";
 import NotificationPage from "./views/NotificationPage";
 import AddProcedureType from "./views/procedure-type/AddProcedureType";
 import EditProcedureType from "./views/procedure-type/EditProcedureType";
@@ -71,6 +71,24 @@ import { requestPageAction } from "./actions/requestPageAction";
 import { resetPasswordAction } from "./actions/resetPasswordAction";
 import { roleAssignmentAction } from "./actions/roleAssignmentAction";
 import { requestsForSurgeryLoader } from "./loaders/requestsForSurgeryLoader";
+// The admin pages are legacy JavaScript and are rebuilt in the UI phase (docs/PLAN.md).
+// Their prop contracts are inferred from the old code, so the router mounts them through
+// this cast instead of passing props they never received.
+const AddDepartment = AddDepartmentRaw as unknown as React.ComponentType<Record<string, never>>;
+const AddRole = AddRoleRaw as unknown as React.ComponentType<Record<string, never>>;
+const AdminDashboard = AdminDashboardRaw as unknown as React.ComponentType<Record<string, never>>;
+const AffiliationDetails = AffiliationDetailsRaw as unknown as React.ComponentType<Record<string, never>>;
+const AffiliationPage = AffiliationPageRaw as unknown as React.ComponentType<Record<string, never>>;
+const CreateAffiliation = CreateAffiliationRaw as unknown as React.ComponentType<Record<string, never>>;
+const EditAffiliation = EditAffiliationRaw as unknown as React.ComponentType<Record<string, never>>;
+const EditDepartment = EditDepartmentRaw as unknown as React.ComponentType<Record<string, never>>;
+const EditRole = EditRoleRaw as unknown as React.ComponentType<Record<string, never>>;
+const PendingUsers = PendingUsersRaw as unknown as React.ComponentType<Record<string, never>>;
+const RolesPage = RolesPageRaw as unknown as React.ComponentType<Record<string, never>>;
+const UsersPage = UsersPageRaw as unknown as React.ComponentType<Record<string, never>>;
+const AuditTrailTable = AuditTrailTableRaw as unknown as React.ComponentType<Record<string, never>>;
+const ReportsPanel = ReportsPanelRaw as unknown as React.ComponentType<Record<string, never>>;
+
 
 const router = createBrowserRouter([
 	{

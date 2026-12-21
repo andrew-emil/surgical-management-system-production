@@ -2,7 +2,7 @@ import { Container, Typography } from "@mui/material";
 import { useRouteError } from "react-router-dom";
 
 export default function Error() {
-	const error = useRouteError();
+	const error = useRouteError() as Error & { data?: unknown };
 
 	return (
 		<Container
@@ -20,7 +20,7 @@ export default function Error() {
 					marginBottom: "1rem",
 					color: "red",
 				}}>
-				{error.data || error.message || "Unknown error"}
+				{error?.message || "Unexpected error"}
 			</Typography>
 		</Container>
 	);

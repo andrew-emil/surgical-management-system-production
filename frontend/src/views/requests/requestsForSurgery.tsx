@@ -15,20 +15,45 @@ import { handleApproveOrRejectRequest } from "../../services/apiRequestSurgery";
 
 export default function RequestsForSurgery() {
 	const { user } = useStateContext();
-	const requestsData = useLoaderData();
 
-	const [requests, setRequests] = useState(requestsData);
-	const [msg, setMsg] = useState(null);
-	const [err, setErr] = useState(null);
+interface RequestItem {
+	id: string;
+	consultant?: {
+		id?: string;
+		name?: string;
+		first_name?: string;
+		last_name?: string;
+		email?: string;
+		phone_number?: string;
+	};
+	trainee?: {
+		first_name?: string;
+		last_name?: string;
+		email?: string;
+		phone_number?: string;
+	};
+	created_at?: string;
+	approvedAt?: string;
+	rejectionReason?: string;
+	[key: string]: unknown;
+}
+	const requestsData = (useLoaderData() ?? []) as RequestItem[];
+
+	const [requests, setRequests] = useState<RequestItem[]>(requestsData);
+	const [msg, setMsg] = useState<string | null>(null);
+	const [err, setErr] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
 
-	async function handlingApproveOrRejectRequest(isApproved, id) {
+	async function handlingApproveOrRejectRequest(
+		isApproved: boolean,
+		id: string
+	) {
 		setLoading(true);
 		const response = await handleApproveOrRejectRequest(isApproved, id);
-		if (response.error) {
+		if ("error" in response) {
 			setErr(response.error);
 		} else if (response.message) {
-			setRequests((prev) => prev.filter((req) => req.id !== id));
+			setRequests((prev) => prev.filter((req: RequestItem) => req.id !== id));
 			setMsg(response.message);
 		}
 
@@ -50,7 +75,7 @@ export default function RequestsForSurgery() {
 					</Typography>
 				</Box>
 			)}
-			{requests.map((request, index) => (
+			{requests.map((request: RequestItem, index: number) => (
 				<Card
 					key={request.id}
 					sx={{ width: "100%", borderRadius: 3, boxShadow: 3 }}>
@@ -65,18 +90,18 @@ export default function RequestsForSurgery() {
 					<Divider />
 					<CardContent>
 						<Typography variant="subtitle1" gutterBottom>
-							Created At: {new Date(request.created_at).toLocaleString()}
+							Created At: {new Date(String(request.created_at ?? "")).toLocaleString()}
 						</Typography>
 
 						{request.approvedAt && (
 							<Typography variant="subtitle1" color="success.main">
-								Approved At: {new Date(request.approvedAt).toLocaleString()}
+								Approved At: {new Date(String(request.approvedAt ?? "")).toLocaleString()}
 							</Typography>
 						)}
 
 						{request.rejectionReason && (
 							<Typography variant="subtitle1" color="error">
-								Rejection Reason: {request.rejectionReason}
+								Rejection Reason: {String(request.rejectionReason)}
 							</Typography>
 						)}
 
@@ -106,12 +131,12 @@ export default function RequestsForSurgery() {
 										Consultant Info
 									</Typography>
 									<Typography>
-										Name: {request.consultant.first_name}{" "}
-										{request.consultant.last_name}
+										Name: {request.consultant?.first_name}{" "}
+										{request.consultant?.last_name}
 									</Typography>
-									<Typography>Email: {request.consultant.email}</Typography>
+									<Typography>Email: {request.consultant?.email}</Typography>
 									<Typography>
-										Phone: {request.consultant.phone_number}
+										Phone: {request.consultant?.phone_number}
 									</Typography>
 								</Box>
 							</Box>
@@ -128,7 +153,7 @@ export default function RequestsForSurgery() {
 									onClick={() =>
 										handlingApproveOrRejectRequest(true, request.id)
 									}
-									disabled={user.id !== request.consultant.id}
+									disabled={user?.id !== request.consultant?.id}
 									loading={loading}>
 									Approve
 								</FormButton>
@@ -139,7 +164,7 @@ export default function RequestsForSurgery() {
 									onClick={() =>
 										handlingApproveOrRejectRequest(false, request.id)
 									}
-									disabled={user.id !== request.consultant.id}
+									disabled={user?.id !== request.consultant?.id}
 									loading={loading}>
 									Reject
 								</FormButton>

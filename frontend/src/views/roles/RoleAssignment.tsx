@@ -21,7 +21,7 @@ import {
 } from "../../components/StyledComponents";
 
 const RoleAssignmentPage = () => {
-	const [selectedPermissions, setSelectedPermissions] = useState([]);
+	const [selectedPermissions, setSelectedPermissions] = useState<number[]>([]);
 
 	const permissions = useLoaderData();
 	const actionData = useActionData();
@@ -59,7 +59,7 @@ const RoleAssignmentPage = () => {
 								gridTemplateColumns: "repeat(2, 1fr)",
 								gap: 1,
 							}}>
-							{permissions.map((permission) => (
+							{permissions.map((permission: { id: number }) => (
 								<FormControlLabel
 									key={permission.id}
 									control={
@@ -68,13 +68,13 @@ const RoleAssignmentPage = () => {
 											onChange={() =>
 												setSelectedPermissions((prev) =>
 													prev.includes(permission.id)
-														? prev.filter((id) => id !== permission.id)
+														? prev.filter((id: number) => id !== permission.id)
 														: [...prev, permission.id]
 												)
 											}
 										/>
 									}
-									label={permission.action}
+									label={String((permission as { action?: string }).action ?? "")}
 								/>
 							))}
 						</FormGroup>

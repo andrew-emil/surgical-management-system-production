@@ -14,10 +14,15 @@ import { useLoaderData, useNavigate } from "react-router";
 
 const RoleManagementPage = () => {
 	const navigate = useNavigate();
-	const roles = useLoaderData();
+	const roles = (useLoaderData() ?? []) as Array<{
+		id: number;
+		name?: string;
+		parent?: { id?: number; name?: string };
+		requirements?: Array<{ [key: string]: unknown }>;
+	}>;
 
-	const handleRowClick = (roleId) => {
-		navigate(`/role-assign/${roleId}`);
+	const handleRowClick = (roleId: number) => {
+		navigate(`/role-assign/${roleId ?? ""}`);
 	};
 
 	return (
@@ -36,7 +41,23 @@ const RoleManagementPage = () => {
 						</TableRow>
 					</TableHead>
 					<TableBody>
-						{roles.map((role) => (
+						{roles.map(
+							(role: {
+								id: number;
+								name?: string;
+								parent?: { id?: number; name?: string };
+								permissions?: Array<{
+									id?: number;
+									code?: string;
+									name?: string;
+									action?: string;
+								}>;
+								requirements?: Array<{
+									id?: number;
+									procedure?: { name?: string; category?: string };
+									requiredCount?: number;
+								}>;
+							}) => (
 							<TableRow
 								key={role.id}
 								onClick={() => handleRowClick(role.id)}
@@ -51,7 +72,7 @@ const RoleManagementPage = () => {
 								<TableCell>
 									{role.requirements?.map((req) => (
 										<div key={req.id}>
-											{req.procedure.name} ({req.procedure.category}) -
+											{req.procedure?.name} ({req.procedure?.category}) -
 											Required: {req.requiredCount}
 										</div>
 									))}

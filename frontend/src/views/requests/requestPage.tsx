@@ -44,8 +44,8 @@ export default function RequestPage() {
 				<Form
 					method="post"
 					style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-					<input type="hidden" name="surgeryId" value={id} />
-					<input type="hidden" name="consultantId" value={consultantId} />
+					<input type="hidden" name="surgeryId" value={id ?? ""} />
+					<input type="hidden" name="consultantId" value={consultantId ?? ""} />
 
 					<FormControl fullWidth required>
 						<InputLabel id="role-select-label">Role</InputLabel>
@@ -55,7 +55,7 @@ export default function RequestPage() {
 							label="Role"
 							defaultValue=""
 							required>
-							{rolesData.map((role) => (
+							{rolesData.map((role: { id?: string | number; name?: string }) => (
 								<MenuItem key={role.id} value={role.id}>
 									{role.name}
 								</MenuItem>
