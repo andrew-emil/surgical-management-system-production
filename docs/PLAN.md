@@ -555,10 +555,10 @@ clean profile for `/login`. JSON for every run is in `docs/screens/phase5/lighth
 | `/login` | 1.00 | none |
 | `/admin/dashboard` | 1.00 | none |
 | `/admin/audit` | 1.00 | none |
-| `/admin/users` | 0.96 | `color-contrast` (snackbar action button) |
-| `/procedure-types` | 0.94 | `landmark-one-main` |
-| `/surgeries` | 0.91 | `button-name`, `list` (legacy `Drawer.tsx` nav) |
-| `/create_surgery` | 0.91 | same two, same component |
+| `/admin/users` | 1.00 | none (was 0.96: snackbar action contrast) |
+| `/procedure-types` | 1.00 | none (was 0.94: it was crashing, see below) |
+| `/surgeries` | 1.00 | none (was 0.91: legacy `Drawer.tsx` nav) |
+| `/create_surgery` | 1.00 | none (was 0.91: same two, same component) |
 
 `/otp` cannot be loaded directly: without the pending-OTP state the route redirects to `/login`, so a
 Lighthouse number for it has to come from a run inside the login flow. Still to do: that run, the
@@ -576,3 +576,21 @@ Bugs this pass exposed and fixed in the same commit:
   again.
 - The dashboard's chart titles were `h4` under an `h1` (heading-order), and the count-up numbers were
   marked up as headings. Chart titles are `h2` now; the numbers are not headings.
+
+Second pass, after fixing the three defects the first pass left open:
+
+- `Drawer.tsx` nav: each row's anchor moved onto the `ListItemButton` so the list has `li` children
+  only, and the collapse button got a name that follows its state. While there, the nine nav rows
+  and the "Surgical Web" brand link became router links: they were full-page anchors, so every nav
+  click reloaded the document and the reload landed on `/login`. Verified by clicking through from
+  `/procedure-types` to `/surgeries` in a signed-in browser: the URL changes and the session holds.
+- `/admin/users`: the snackbar action button was `color="secondary"` on the inverse surface, 0.96 to
+  1.00 after `color="inherit"`.
+- `/procedure-types`: the cause was not the layout. A cold load fires the route loader before the
+  access token exists, the first call comes back 401, the loader resolves with `{ error }`, and the
+  page cast that union to an array and died with `t.map is not a function` inside the router error
+  boundary. Proved by watching the network and the DOM: `401 /api/procedure-types`, then
+  `200 /api/auth/refresh`, `200 /api/procedure-types`, and the boundary still on screen showing the
+  TypeError. The page now reads the loader's union properly and shows the message instead of
+  crashing. The error boundary also gained a `main` landmark and a real `h1` (it rendered neither,
+  and it used a hardcoded red instead of a token).

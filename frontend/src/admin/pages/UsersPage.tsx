@@ -168,7 +168,7 @@ const UsersPage = () => {
 
 	const action = (
 		<>
-			<Button color="secondary" size="small" onClick={() => handleClose()}>
+			<Button color="inherit" size="small" onClick={() => handleClose()}>
 				Close
 			</Button>
 			<IconButton

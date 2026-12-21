@@ -13,10 +13,16 @@ import { deleteProcedureType } from "../../services/apiProcedureType";
 import type { ProcedureType } from "../../types/api";
 
 const ProcedureTypePage = () => {
-	const procedureTypes = (useLoaderData() ?? []) as ProcedureType[];
+	// The loader answers with either { procedureTypes } or { error }; treating that union as an
+	// array is what made this page crash with "t.map is not a function" on a cold load.
+	const loaderData = useLoaderData() as
+		| { procedureTypes?: ProcedureType[]; error?: string }
+		| undefined;
+	const loaderError = loaderData && "error" in loaderData ? loaderData.error : "";
+	const procedureTypes = loaderData?.procedureTypes ?? [];
 	const [loading, setLoading] = useState(false);
 	const [ProcedureTypeState, setProcedureTypes] = useState<ProcedureType[]>(procedureTypes);
-	const [feedback, setFeedback] = useState({ error: "", message: "" });
+	const [feedback, setFeedback] = useState({ error: loaderError ?? "", message: "" });
 	const navigate = useNavigate();
 	const navigation = useNavigation();
 

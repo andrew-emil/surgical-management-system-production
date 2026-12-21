@@ -5,6 +5,7 @@ export default function Error() {
 	const error = useRouteError() as Error & { data?: unknown };
 
 	return (
+		<main>
 		<Container
 			sx={{
 				position: "absolute",
@@ -15,13 +16,15 @@ export default function Error() {
 				width: "auto",
 			}}>
 			<Typography
+				component="h1"
 				variant="h4"
 				sx={{
 					marginBottom: "1rem",
-					color: "red",
+					color: "error.main",
 				}}>
 				{error?.message || "Unexpected error"}
 			</Typography>
 		</Container>
+		</main>
 	);
 }

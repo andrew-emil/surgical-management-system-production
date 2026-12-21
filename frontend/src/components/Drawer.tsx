@@ -42,7 +42,7 @@ interface SurgeryOption {
 	cptCode?: string | null;
 }
 import DarkModeButton from "./darkmodeButton";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { Autocomplete, Link, TextField, Avatar } from "@mui/material";
 import HomeIcon from "@mui/icons-material/Home";
 import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
@@ -467,7 +467,8 @@ export default function MiniDrawer() {
 					</IconButton>
 
 					<Link
-						href="/home"
+						component={RouterLink}
+						to="/home"
 						variant="h6"
 						noWrap
 						sx={{ display: { xs: "none", sm: "block", fontWeight: "bold" } }}
@@ -627,7 +628,9 @@ export default function MiniDrawer() {
 			</AppBar>
 			<Drawer variant="permanent" open={open}>
 				<DrawerHeader>
-					<IconButton onClick={handleDrawerClose}>
+					<IconButton
+						onClick={handleDrawerClose}
+						aria-label={open ? "Collapse navigation" : "Expand navigation"}>
 						{theme.direction === "rtl" ? (
 							<ChevronRightIcon />
 						) : (
@@ -639,8 +642,6 @@ export default function MiniDrawer() {
 				<List>
 					<ListItem
 						key={"home"}
-						component="a"
-						href="/home"
 						disablePadding
 						sx={{
 							display: "block",
@@ -654,6 +655,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/home"
 							sx={[
 								{
 									minHeight: 48,
@@ -700,8 +703,6 @@ export default function MiniDrawer() {
 
 					<ListItem
 						key={"Surgery"}
-						component="a"
-						href="/surgeries"
 						disablePadding
 						sx={{
 							display: "block",
@@ -715,6 +716,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/surgeries"
 							sx={[
 								{
 									minHeight: 48,
@@ -761,8 +764,6 @@ export default function MiniDrawer() {
 
 					<ListItem
 						key={"ُEquipments"}
-						component="a"
-						href="/equipments"
 						disablePadding
 						sx={{
 							display: "block",
@@ -776,6 +777,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/equipments"
 							sx={[
 								{
 									minHeight: 48,
@@ -824,8 +827,6 @@ export default function MiniDrawer() {
 				<List>
 					<ListItem
 						key={"open-slots"}
-						component="a"
-						href="/surgeries-open-slots"
 						disablePadding
 						sx={{
 							display: "block",
@@ -839,6 +840,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/surgeries-open-slots"
 							sx={[
 								{
 									minHeight: 48,
@@ -885,8 +888,6 @@ export default function MiniDrawer() {
 
 					<ListItem
 						key={"Role Management"}
-						component="a"
-						href="/consultant/roles"
 						disablePadding
 						sx={{
 							display: "block",
@@ -900,6 +901,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/consultant/roles"
 							sx={[
 								{
 									minHeight: 48,
@@ -946,8 +949,6 @@ export default function MiniDrawer() {
 
 					<ListItem
 						key={"Request Management"}
-						component="a"
-						href="/surgery-requests-management"
 						disablePadding
 						sx={{
 							display: "block",
@@ -961,6 +962,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/surgery-requests-management"
 							sx={[
 								{
 									minHeight: 48,
@@ -1006,8 +1009,6 @@ export default function MiniDrawer() {
 					</ListItem>
 					<ListItem
 						key={"Admin Pannel"}
-						component="a"
-						href="/admin"
 						disablePadding
 						sx={{
 							display: "block",
@@ -1021,6 +1022,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/admin"
 							sx={[
 								{
 									minHeight: 48,
@@ -1067,8 +1070,6 @@ export default function MiniDrawer() {
 
 					<ListItem
 						key={"surgical-roles"}
-						component="a"
-						href="/surgical-roles"
 						disablePadding
 						sx={{
 							display: "block",
@@ -1082,6 +1083,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/surgical-roles"
 							sx={[
 								{
 									minHeight: 48,
@@ -1128,8 +1131,6 @@ export default function MiniDrawer() {
 
 					<ListItem
 						key={"procedure-types"}
-						component="a"
-						href="/procedure-types"
 						disablePadding
 						sx={{
 							display: "block",
@@ -1143,6 +1144,8 @@ export default function MiniDrawer() {
 							},
 						}}>
 						<ListItemButton
+							component={RouterLink}
+							to="/procedure-types"
 							sx={[
 								{
 									minHeight: 48,
