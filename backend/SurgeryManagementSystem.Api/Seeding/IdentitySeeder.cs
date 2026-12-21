@@ -13,7 +13,7 @@ namespace SurgeryManagementSystem.Api.Seeding;
 /// </summary>
 public static class IdentitySeeder
 {
-    public const string AdminRoleName = "Admin";
+    public const string AdminRoleName = RoleNames.Admin;
 
     private sealed record AffiliationSeed(
         string Name,

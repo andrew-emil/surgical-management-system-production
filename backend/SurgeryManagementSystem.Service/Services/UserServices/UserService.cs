@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Authorization;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
 using SurgeryManagementSystem.Core.IServices;
+using SurgeryManagementSystem.Shared.ApiResponses;
 using SurgeryManagementSystem.Shared.DTOs.Auth;
 using SurgeryManagementSystem.Shared.DTOs.Roles;
 using SurgeryManagementSystem.Shared.DTOs.Users;
@@ -413,6 +415,150 @@ public class UserService(
 
         return user;
     }
+
+
+    public async Task<PagedResult<AdminUserDto>> GetUsersAsync(
+        int page,
+        int pageSize,
+        string? status,
+        CancellationToken ct = default
+    )
+    {
+        int requestedPage = page < 1 ? 1 : page;
+        int requestedSize = pageSize < 1 ? 20 : pageSize > 100 ? 100 : pageSize;
+
+        IQueryable<User> query = unitOfWork
+            .Repository<User>()
+            .Query()
+            .AsNoTracking()
+            .Where(u => !u.IsDeleted);
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (
+                !Enum.TryParse(status.Trim(), ignoreCase: true, out AccountStatus parsed)
+                || !Enum.IsDefined(parsed)
+            )
+            {
+                string allowed = string.Join(", ", Enum.GetNames<AccountStatus>());
+                throw new BadRequestException(
+                    $"Account status \"{status}\" is not valid. Allowed values: {allowed}"
+                );
+            }
+
+            query = query.Where(u => u.AccountStatus == parsed);
+        }
+
+        int totalCount = await query.CountAsync(ct);
+
+        // Materialised before mapping: AccountStatus is stored through a value converter, so its
+        // name has to be produced in memory rather than translated into SQL.
+        List<User> users = await query
+            .Include(u => u.Role)
+            .Include(u => u.Department)
+            .Include(u => u.Affiliation)
+            .OrderBy(u => u.FirstName)
+            .ThenBy(u => u.LastName)
+            .Skip((requestedPage - 1) * requestedSize)
+            .Take(requestedSize)
+            .ToListAsync(ct);
+
+        int totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)requestedSize);
+
+        return new PagedResult<AdminUserDto>(
+            users.Select(MapToAdminUser).ToList(),
+            totalCount,
+            requestedPage,
+            requestedSize,
+            totalPages
+        );
+    }
+
+    public async Task<AdminUserDto> ChangeUserRoleAsync(
+        Guid callerUserId,
+        Guid targetUserId,
+        int roleId,
+        CancellationToken ct = default
+    )
+    {
+        if (roleId <= 0)
+            throw new BadRequestException("Invalid role ID");
+
+        var userRepository = unitOfWork.Repository<User>();
+
+        User caller =
+            await userRepository
+                .Query()
+                .AsNoTracking()
+                .Include(u => u.Role)
+                .FirstOrDefaultAsync(u => u.Id == callerUserId && !u.IsDeleted, ct)
+            ?? throw new UnauthorizedException("Unauthorized");
+
+        User target =
+            await userRepository
+                .Query()
+                .Include(u => u.Role)
+                .Include(u => u.Department)
+                .Include(u => u.Affiliation)
+                .FirstOrDefaultAsync(u => u.Id == targetUserId && !u.IsDeleted, ct)
+            ?? throw new NotFoundException("User not found");
+
+        Role role =
+            await unitOfWork
+                .Repository<Role>()
+                .Query()
+                .FirstOrDefaultAsync(r => r.Id == roleId, ct)
+            ?? throw new NotFoundException("Role not found");
+
+        if (target.Id == caller.Id)
+            throw new BadRequestException("You cannot change your own role");
+
+        // Lower HierarchyLevel means a more senior role. Only an Admin may grant a role at or above
+        // their own level, so nobody can hand out their own rank or anything above it.
+        bool callerIsAdmin = string.Equals(
+            caller.Role?.Name,
+            RoleNames.Admin,
+            StringComparison.OrdinalIgnoreCase
+        );
+
+        if (!callerIsAdmin)
+        {
+            int callerLevel = caller.Role?.HierarchyLevel ?? int.MaxValue;
+            if (role.HierarchyLevel <= callerLevel)
+                throw new ForbiddenException(
+                    $"You cannot grant the {role.Name} role, which is at or above your own level"
+                );
+        }
+
+        if (target.RoleId == role.Id)
+            return MapToAdminUser(target);
+
+        target.RoleId = role.Id;
+        target.Role = role;
+        target.UpdatedAt = DateTimeOffset.UtcNow;
+        // The next token carries the new permissions; the old one stops working here.
+        target.TokenVersion++;
+
+        userRepository.Update(target);
+        await unitOfWork.CompleteAsync();
+
+        return MapToAdminUser(target);
+    }
+
+    private static AdminUserDto MapToAdminUser(User user) =>
+        new(
+            user.Id,
+            user.FirstName,
+            user.LastName,
+            $"{user.FirstName} {user.LastName}".Trim(),
+            user.Email,
+            user.PhoneNumber,
+            user.Role?.Name,
+            user.Department is null || user.Department.IsDeleted ? null : user.Department.Name,
+            user.Affiliation is null || user.Affiliation.IsDeleted ? null : user.Affiliation.Name,
+            user.AccountStatus.ToString(),
+            user.LastLoginAt
+        );
 
     private static UserProfileDto MapToProfile(User user) =>
         new(
