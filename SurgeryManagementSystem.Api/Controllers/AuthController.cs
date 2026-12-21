@@ -23,9 +23,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
 
     private IPAddress ClientIp => HttpContext.Connection.RemoteIpAddress ?? IPAddress.None;
 
-    [HttpPost("login")]
-    [AllowAnonymous]
-    [EnableRateLimiting(Program.StrictAuthRateLimitPolicy)]
+    [HttpPost("login"), AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
         await authService.LoginAsync(dto.Email, dto.Password);
@@ -54,9 +52,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
         return Ok();
     }
 
-    [HttpPost("verify")]
-    [AllowAnonymous]
-    [EnableRateLimiting(Program.StrictAuthRateLimitPolicy)]
+    [HttpPost("verify"), AllowAnonymous]
     public async Task<IActionResult> VerifyOtpCode([FromBody] VerifyOtpRequestDto dto)
     {
         VerifyEmailResponseDto response = await authService.VerifyOtpAsync(

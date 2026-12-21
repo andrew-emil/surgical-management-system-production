@@ -20,6 +20,7 @@ public static class ServiceDependencyInjection
     public static IServiceCollection AddServiceLayer(this IServiceCollection services)
     {
         services.AddSingleton<JwtSettings>();
+        services.AddSingleton<AccountLockoutSettings>();
         services.AddSingleton<EncryptionSettings>();
         services.AddSingleton<CloudinarySettings>();
         services.AddSingleton<IPasswordService, PasswordService>();

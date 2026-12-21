@@ -27,11 +27,8 @@ public static class Program
 {
     public const string FrontendCorsPolicy = "Frontend";
 
-    /// <summary>Policy for the auth endpoints as a group.</summary>
+    /// <summary>Coarse per-IP ceiling for the auth endpoints as a group.</summary>
     public const string AuthRateLimitPolicy = "auth";
-
-    /// <summary>Stricter policy for login and OTP verification.</summary>
-    public const string StrictAuthRateLimitPolicy = "auth-strict";
 
     public static async Task Main(string[] args)
     {
@@ -160,35 +157,19 @@ public static class Program
                 );
             });
 
-            // Auth endpoints: refresh, logout, password reset. Generous enough for a whole
-            // site behind one NAT address, still far below what a script needs.
+            // Auth endpoints: a coarse per-IP ceiling only. Brute forcing a single account is
+            // handled by the per-account lockout in AuthService, because a hospital sits behind
+            // one NAT address and a tight per-IP login limit would lock out real staff.
             options.AddPolicy(
                 AuthRateLimitPolicy,
                 http =>
                     RateLimitPartition.GetFixedWindowLimiter(
-                        $"auth:{ClientKey(http)}",
+                        $"auth-ip:{ClientKey(http)}",
                         _ =>
                             new FixedWindowRateLimiterOptions
                             {
-                                PermitLimit = rateLimits.AuthPermitLimit,
-                                Window = TimeSpan.FromSeconds(rateLimits.AuthWindowSeconds),
-                                QueueLimit = 0,
-                                AutoReplenishment = true,
-                            }
-                    )
-            );
-
-            // Login and OTP verification: the endpoints worth brute forcing.
-            options.AddPolicy(
-                StrictAuthRateLimitPolicy,
-                http =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        $"auth-strict:{ClientKey(http)}",
-                        _ =>
-                            new FixedWindowRateLimiterOptions
-                            {
-                                PermitLimit = rateLimits.StrictAuthPermitLimit,
-                                Window = TimeSpan.FromSeconds(rateLimits.StrictAuthWindowSeconds),
+                                PermitLimit = rateLimits.AuthIpPermitLimit,
+                                Window = TimeSpan.FromSeconds(rateLimits.AuthIpWindowSeconds),
                                 QueueLimit = 0,
                                 AutoReplenishment = true,
                             }

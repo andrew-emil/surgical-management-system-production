@@ -10,6 +10,7 @@ using SurgeryManagementSystem.Shared.ApiResponses;
 using SurgeryManagementSystem.Shared.DTOs.Auth;
 using SurgeryManagementSystem.Shared.Exceptions;
 using SurgeryManagementSystem.Shared.Helpers;
+using SurgeryManagementSystem.Shared.Settings;
 
 namespace SurgeryManagementSystem.Service.Services.AuthServices;
 
@@ -18,10 +19,11 @@ public class AuthService(
     IPasswordService passwordService,
     ITokenService tokenService,
     IPermissionProvider permissionProvider,
-    IEventPublisher eventPublisher
+    IEventPublisher eventPublisher,
+    AccountLockoutSettings accountLockout
 ) : IAuthService
 {
-    private const int MaxFailedAccessAttempts = 5;
+    private const string InvalidCredentials = "Invalid credentials";
     private const int OtpExpirationMinutes = 15;
     private const int PasswordResetExpirationMinutes = 15;
     private readonly IRepository<User> _userRepo = unitOfWork.Repository<User>();
@@ -35,7 +37,8 @@ public class AuthService(
 
     public async Task ForgetPasswordAsync(string email, IPAddress ipAddress)
     {
-        var user = await _userRepo.FindFirstAsync(u => u.Email == email);
+        string normalizedEmail = NormalizeEmail(email);
+        var user = await _userRepo.FindFirstAsync(u => u.Email.ToLower() == normalizedEmail);
         if (user is null)
             return;
         if (user.IsDeleted || user.AccountStatus != AccountStatus.Active)
@@ -72,32 +75,41 @@ public class AuthService(
 
     public async Task<User> LoginAsync(string email, string password)
     {
-        User? user = await _userRepo.FindFirstAsync(u => u.Email == email);
+        string normalizedEmail = NormalizeEmail(email);
+        var utcNow = DateTimeOffset.UtcNow;
+
+        // Case and surrounding whitespace must not change which account is being tried, or the
+        // per-account counter below could be sidestepped by typing the address differently.
+        User? user = await _userRepo.FindFirstAsync(u => u.Email.ToLower() == normalizedEmail);
 
         // Unknown, deleted and inactive accounts all answer exactly like a wrong password, so
         // the endpoint cannot be used to find out which emails are registered.
         if (user is null || user.IsDeleted || user.AccountStatus != AccountStatus.Active)
         {
             passwordService.Verify(password, DummyPasswordHash);
-            throw new UnauthorizedException("Invalid credentials");
+            throw new UnauthorizedException(InvalidCredentials);
         }
 
-        if (user.LockoutEndAt is not null && user.LockoutEndAt > DateTimeOffset.UtcNow)
-            throw new UnauthorizedException("Account is locked, try again later");
+        if (user.LockoutEndAt is not null && user.LockoutEndAt > utcNow)
+        {
+            // Deliberately the same answer, and the same cost, as a wrong password: telling the
+            // caller the account is locked would confirm that the account exists. The lockout
+            // itself is what protects the account, not the response.
+            passwordService.Verify(password, DummyPasswordHash);
+            throw new UnauthorizedException(InvalidCredentials);
+        }
 
         if (!passwordService.Verify(password, user.PasswordHash))
         {
-            user.FailedLoginAttempts++;
-            if (user.FailedLoginAttempts >= MaxFailedAccessAttempts)
-            {
-                user.LockoutEndAt = DateTime.UtcNow.AddMinutes(60);
-                user.FailedLoginAttempts = 0;
-            }
+            RegisterFailedAttempt(user, utcNow);
             _userRepo.Update(user);
             await unitOfWork.CompleteAsync();
-            throw new UnauthorizedException("Invalid credentials");
+            throw new UnauthorizedException(InvalidCredentials);
         }
 
+        // A correct password clears the counter, so a user is never locked out by their own typos.
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndAt = null;
         _userRepo.Update(user);
         string otp = await GenerateOtpForUser(user.Id);
 
@@ -232,10 +244,11 @@ public class AuthService(
 
     public async Task<string> RegisterAsync(UserRegistrationDto userRegistrationDto)
     {
+        string normalizedEmail = NormalizeEmail(userRegistrationDto.Email);
         var extUser = await _userRepo.FindFirstAsync(u =>
             !u.IsDeleted
             && (
-                u.Email == userRegistrationDto.Email
+                u.Email.ToLower() == normalizedEmail
                 || u.PhoneNumber == userRegistrationDto.PhoneNumber
             )
         );
@@ -269,7 +282,7 @@ public class AuthService(
             Id = Guid.NewGuid(),
             FirstName = userRegistrationDto.FirstName,
             LastName = userRegistrationDto.LastName,
-            Email = userRegistrationDto.Email,
+            Email = normalizedEmail,
             PhoneNumber = userRegistrationDto.PhoneNumber,
             PasswordHash = hashedPassword,
             AccountStatus = AccountStatus.Pending,
@@ -441,13 +454,35 @@ public class AuthService(
 
     private async Task<User> ValidateUserAccountByEmail(string email)
     {
-        User user = await _userRepo.FindFirstAsync(u => u.Email == email)
+        string normalizedEmail = NormalizeEmail(email);
+        User user = await _userRepo.FindFirstAsync(u => u.Email.ToLower() == normalizedEmail)
             ?? throw new NotFoundException("User not found");
         return user.IsDeleted || user.AccountStatus != AccountStatus.Active
                 ? throw new UnauthorizedException("User is not active")
             : user.LockoutEndAt is not null && user.LockoutEndAt > DateTimeOffset.UtcNow
                 ? throw new UnauthorizedException("Account is locked, try again later")
             : user;
+    }
+
+    /// <summary>
+    /// Emails are compared and stored trimmed and lower-cased, so one account cannot be reached
+    /// under several spellings and its failure counter cannot be reset by changing the case.
+    /// </summary>
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// Counts a wrong password against the account. Reaching the threshold locks the account for
+    /// a fixed window; the counter is stored on the user row, so every API instance shares it.
+    /// </summary>
+    private void RegisterFailedAttempt(User user, DateTimeOffset utcNow)
+    {
+        user.FailedLoginAttempts++;
+
+        if (user.FailedLoginAttempts < accountLockout.MaxFailedAttempts)
+            return;
+
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndAt = utcNow.AddMinutes(accountLockout.LockoutMinutes);
     }
 
     private async Task<string> GenerateOtpForUser(Guid userId)
