@@ -12,6 +12,7 @@ export interface ClinicalPaletteTokens {
 	textMuted: string;
 	borderSubtle: string;
 	borderDefault: string;
+	borderStrong: string;
 	primary: string;
 	primaryHover: string;
 	secondary: string;
@@ -31,6 +32,7 @@ export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 		textMuted: "#64748B",
 		borderSubtle: "#E2E8F0",
 		borderDefault: "#CBD5E1",
+		borderStrong: "#64748B",
 		primary: "#2362A2",
 		primaryHover: "#1B4F85",
 		secondary: "#0D9488",
@@ -48,6 +50,7 @@ export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 		textMuted: "#64748B",
 		borderSubtle: "#1E2D47",
 		borderDefault: "#2A3D5E",
+		borderStrong: "#64748B",
 		primary: "#4C8FD6",
 		primaryHover: "#63A0E2",
 		secondary: "#2DD4BF",

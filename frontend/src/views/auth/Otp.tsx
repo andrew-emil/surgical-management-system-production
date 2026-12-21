@@ -76,7 +76,23 @@ export default function Otp() {
 					signing in.
 				</Typography>
 				<form onSubmit={handleSubmit}>
-					<OTPInput otp={otp} setOtp={setOtp} />
+					<OTPInput
+						value={otp}
+						onChange={setOtp}
+						autoFocus
+						disabled={verify.isPending}
+						status={verify.isError ? "error" : verify.isSuccess ? "success" : "idle"}
+						errorMessage={
+							verify.isError
+								? getApiMessage(verify.error, "That code could not be checked.")
+								: null
+						}
+						onComplete={(code) => {
+							// The sixth digit verifies on its own; the button below stays for landing
+							// on this screen with a code already in the field.
+							if (!verify.isPending) verify.mutate({ email, code });
+						}}
+					/>
 					<FormButton
 						type="submit"
 						variant="contained"

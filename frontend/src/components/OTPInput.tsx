@@ -1,224 +1,202 @@
-import * as React from "react";
-import { Box } from "@mui/material";
-import { styled } from "@mui/material/styles";
+import { useEffect, useId, useRef, useState } from "react";
+import { Box, Button, Typography } from "@mui/material";
+import ContentPasteIcon from "@mui/icons-material/ContentPaste";
 
-type OTPUpdater = React.Dispatch<React.SetStateAction<string>>;
+export type OtpStatus = "idle" | "error" | "success";
 
-interface OTPProps {
-  separator: React.ReactNode;
-  length: number;
-  value: string;
-  onChange: OTPUpdater;
+interface OTPInputProps {
+	value: string;
+	onChange: (next: string) => void;
+	/** Called once per complete code, however it was entered: typed, pasted, or filled by the button. */
+	onComplete?: (code: string) => void;
+	length?: number;
+	status?: OtpStatus;
+	errorMessage?: string | null;
+	disabled?: boolean;
+	autoFocus?: boolean;
 }
 
-function OTP({ separator, length, value, onChange }: OTPProps) {
-  const inputRefs = React.useRef<Array<HTMLInputElement | null>>(
-    new Array<HTMLInputElement | null>(length).fill(null)
-  );
-
-  const focusInput = (targetIndex: number) => {
-    const targetInput = inputRefs.current[targetIndex];
-    targetInput?.focus();
-  };
-
-  const selectInput = (targetIndex: number) => {
-    const targetInput = inputRefs.current[targetIndex];
-    targetInput?.select();
-  };
-
-  const handleKeyDown = (
-    event: React.KeyboardEvent<HTMLInputElement>,
-    currentIndex: number
-  ) => {
-    switch (event.key) {
-      case "ArrowUp":
-      case "ArrowDown":
-      case " ":
-        event.preventDefault();
-        break;
-      case "ArrowLeft":
-        event.preventDefault();
-        if (currentIndex > 0) {
-          focusInput(currentIndex - 1);
-          selectInput(currentIndex - 1);
-        }
-        break;
-      case "ArrowRight":
-        event.preventDefault();
-        if (currentIndex < length - 1) {
-          focusInput(currentIndex + 1);
-          selectInput(currentIndex + 1);
-        }
-        break;
-      case "Delete":
-        event.preventDefault();
-        onChange((prevOtp) => {
-          const otp =
-            prevOtp.slice(0, currentIndex) + prevOtp.slice(currentIndex + 1);
-          return otp;
-        });
-
-        break;
-      case "Backspace":
-        event.preventDefault();
-        if (currentIndex > 0) {
-          focusInput(currentIndex - 1);
-          selectInput(currentIndex - 1);
-        }
-
-        onChange((prevOtp) => {
-          const otp =
-            prevOtp.slice(0, currentIndex) + prevOtp.slice(currentIndex + 1);
-          return otp;
-        });
-        break;
-
-      default:
-        break;
-    }
-  };
-
-  const handleChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-    currentIndex: number
-  ) => {
-    const currentValue = event.target.value;
-    let indexToEnter = 0;
-
-    while (indexToEnter <= currentIndex) {
-      if (
-        inputRefs.current[indexToEnter]?.value &&
-        indexToEnter < currentIndex
-      ) {
-        indexToEnter += 1;
-      } else {
-        break;
-      }
-    }
-    onChange((prev) => {
-      const otpArray = prev.split("");
-      const lastValue = currentValue[currentValue.length - 1];
-      otpArray[indexToEnter] = lastValue;
-      return otpArray.join("");
-    });
-    if (currentValue !== "") {
-      if (currentIndex < length - 1) {
-        focusInput(currentIndex + 1);
-      }
-    }
-  };
-
-  const handleClick = (
-    _event: React.MouseEvent<HTMLInputElement>,
-    currentIndex: number
-  ) => {
-    selectInput(currentIndex);
-  };
-
-  const handlePaste = (
-    event: React.ClipboardEvent<HTMLInputElement>,
-    currentIndex: number
-  ) => {
-    event.preventDefault();
-    const clipboardData = event.clipboardData;
-
-    // Check if there is text data in the clipboard
-    if (clipboardData.types.includes("text/plain")) {
-      let pastedText = clipboardData.getData("text/plain");
-      pastedText = pastedText.substring(0, length).trim();
-      let indexToEnter = 0;
-
-      while (indexToEnter <= currentIndex) {
-        if (
-          inputRefs.current[indexToEnter]?.value &&
-          indexToEnter < currentIndex
-        ) {
-          indexToEnter += 1;
-        } else {
-          break;
-        }
-      }
-
-      const otpArray = value.split("");
-
-      for (let i = indexToEnter; i < length; i += 1) {
-        const lastValue = pastedText[i - indexToEnter] ?? " ";
-        otpArray[i] = lastValue;
-      }
-
-      onChange(otpArray.join(""));
-    }
-  };
-
-  return (
-    <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-      {new Array(length).fill(null).map((_, index) => (
-        <React.Fragment key={index}>
-          <InputElement
-            aria-label={`Digit ${index + 1} of OTP`}
-            ref={(ele) => {
-              inputRefs.current[index] = ele;
-            }}
-            onKeyDown={(event) => handleKeyDown(event, index)}
-            onChange={(event) => handleChange(event, index)}
-            onClick={(event) => handleClick(event, index)}
-            onPaste={(event) => handlePaste(event, index)}
-            value={value?.[index] ?? ""}
-          />
-          {index === length - 1 ? null : separator}
-        </React.Fragment>
-      ))}
-    </Box>
-  );
-}
-
+/**
+ * The verification code as one field, drawn as six boxes.
+ *
+ * One real input sits over the six cells, so assistive technology sees a single labelled control, the
+ * caret and selection behave normally, and a keyboard paste into the field just works. The cells are
+ * decoration and are hidden from the accessibility tree; the group carries the state, so a wrong code
+ * colours the whole row rather than one box.
+ */
 export default function OTPInput({
-  otp,
-  setOtp,
-}: {
-  otp: string;
-  setOtp: OTPUpdater;
-}) {
-  return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <OTP
-        separator={<span>-</span>}
-        value={otp}
-        onChange={setOtp}
-        length={6}
-      />
-      <span>Entered value: {otp}</span>
-    </Box>
-  );
+	value,
+	onChange,
+	onComplete,
+	length = 6,
+	status = "idle",
+	errorMessage = null,
+	disabled = false,
+	autoFocus = false,
+}: OTPInputProps) {
+	const inputRef = useRef<HTMLInputElement | null>(null);
+	// Which code has already been handed to onComplete. A double paste, a fast typist or a re-render
+	// must not send a second verification for the same six digits.
+	const submittedFor = useRef<string | null>(null);
+	const [clipboardMessage, setClipboardMessage] = useState<string | null>(null);
+	const groupId = useId();
+	const errorId = `${groupId}-error`;
+	const clipboardId = `${groupId}-clipboard`;
+
+	useEffect(() => {
+		if (autoFocus) inputRef.current?.focus();
+	}, [autoFocus]);
+
+	// A refused code puts the caret back at the first box, so one digit can be corrected.
+	useEffect(() => {
+		if (status === "error") inputRef.current?.focus();
+	}, [status]);
+
+	const submitIfComplete = (code: string) => {
+		if (code.length !== length || !onComplete) return;
+		if (submittedFor.current === code) return;
+
+		submittedFor.current = code;
+		onComplete(code);
+	};
+
+	const applyCode = (digits: string) => {
+		if (digits !== submittedFor.current) submittedFor.current = null;
+		onChange(digits);
+		submitIfComplete(digits);
+	};
+
+	const handleChange = (raw: string) => {
+		setClipboardMessage(null);
+		applyCode(raw.replace(/\D/g, "").slice(0, length));
+	};
+
+	const handlePasteButton = async () => {
+		try {
+			const text = await navigator.clipboard.readText();
+			const digits = text.replace(/\D/g, "");
+
+			if (digits.length !== length) {
+				setClipboardMessage(
+					`That clipboard does not hold a ${length}-digit code. Type it instead.`
+				);
+				inputRef.current?.focus();
+				return;
+			}
+
+			setClipboardMessage(null);
+			applyCode(digits);
+			inputRef.current?.focus();
+		} catch {
+			// Permission denied, an insecure context, or no clipboard API at all.
+			setClipboardMessage(
+				"The browser would not let the page read the clipboard. Type the code instead."
+			);
+			inputRef.current?.focus();
+		}
+	};
+
+	const stateColour =
+		status === "error"
+			? "error.main"
+			: status === "success"
+				? "success.main"
+				: "borderStrong";
+
+	return (
+		<Box sx={{ width: "100%" }}>
+			<Box
+				role="group"
+				aria-label="Six-digit verification code"
+				aria-describedby={[errorMessage ? errorId : null, clipboardMessage ? clipboardId : null]
+					.filter(Boolean)
+					.join(" ") || undefined}
+				sx={{
+					position: "relative",
+					display: "grid",
+					gridTemplateColumns: `repeat(${length}, 1fr)`,
+					gap: 0,
+					borderRadius: 2,
+					overflow: "hidden",
+					// One border for the whole group, at 4.76:1 against the light card and 3.65:1
+					// against the dark one, where WCAG asks 3:1 of a component boundary.
+					border: "2px solid",
+					borderColor: stateColour,
+					backgroundColor: "background.paper",
+					transition: "border-color 150ms ease-out, box-shadow 150ms ease-out",
+					"&:focus-within": {
+						// Visibly stronger than the resting boundary in both themes: the primary at
+						// 6.29:1 (light) and 5.14:1 (dark), plus a 3px ring outside the border.
+						borderColor: "primary.main",
+						boxShadow: "0 0 0 3px",
+						boxShadowColor: "primary.main",
+					},
+				}}>
+				{Array.from({ length }).map((_, index) => (
+					<Box
+						key={index}
+						aria-hidden="true"
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "center",
+							height: 56,
+							fontSize: "1.5rem",
+							fontWeight: 600,
+							color: value[index] ? "text.primary" : "text.secondary",
+							borderRight: index === length - 1 ? "none" : "1px solid",
+							borderColor: "divider",
+						}}>
+						{value[index] ?? ""}
+					</Box>
+				))}
+
+				<input
+					ref={inputRef}
+					value={value}
+					onChange={(event) => handleChange(event.target.value)}
+					disabled={disabled}
+					inputMode="numeric"
+					autoComplete="one-time-code"
+					aria-label={`${length}-digit verification code`}
+					aria-invalid={status === "error"}
+					style={{
+						position: "absolute",
+						inset: 0,
+						width: "100%",
+						height: "100%",
+						opacity: 0,
+						cursor: "text",
+					}}
+				/>
+			</Box>
+
+			<Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
+				<Button
+					type="button"
+					size="small"
+					variant="text"
+					startIcon={<ContentPasteIcon />}
+					onClick={handlePasteButton}
+					disabled={disabled}>
+					Paste code
+				</Button>
+				<Typography variant="caption" color="text.secondary">
+					or type the six digits
+				</Typography>
+			</Box>
+
+			{errorMessage && (
+				<Typography id={errorId} variant="body2" color="error" sx={{ mt: 1 }}>
+					{errorMessage}
+				</Typography>
+			)}
+
+			{clipboardMessage && (
+				<Typography id={clipboardId} variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+					{clipboardMessage}
+				</Typography>
+			)}
+		</Box>
+	);
 }
-
-const InputElement = styled("input")(
-  ({ theme }) => `
-  width: 40px;
-  font-family: ${theme.typography.fontFamily};
-  font-size: 0.875rem;
-  font-weight: 400;
-  line-height: 1.5;
-  padding: 8px 0;
-  border-radius: ${theme.shape.borderRadius}px;
-  text-align: center;
-  color: ${theme.palette.text.primary};
-  background: ${theme.palette.background.paper};
-  border: 1px solid ${theme.palette.divider};
-  box-shadow: ${theme.shadows[1]};
-
-  &:hover {
-    border-color: ${theme.palette.primary.main};
-  }
-
-  &:focus {
-    border-color: ${theme.palette.primary.main};
-    box-shadow: 0 0 0 3px ${theme.palette.action.focus};
-  }
-
-  /* firefox */
-  &:focus-visible {
-    outline: 0;
-  }
-`
-);;
