@@ -244,15 +244,16 @@ export default function MiniDrawer() {
 	const handleMobileMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setMobileMoreAnchorEl(event.currentTarget);
 	};
-	const { setUser, setToken } = useStateContext();
+	const { logout } = useStateContext();
 	const handlelogout = (ev: React.MouseEvent<HTMLElement>) => {
 		ev.preventDefault();
-		setUser(null);
-		setToken(null);
+		// Server-side too: POST /api/auth/logout clears the refresh cookie, so a reload cannot
+		// bring the session back.
+		void logout();
 	};
 
 	const [userData, setUserData] = React.useState<DrawerUser | null>(null);
-	const { socket, user } = useStateContext();
+	const { user } = useStateContext();
 	const { notifications, unreadCount, setNotifications, setUnreadCount } =
 		useNotifications();
 	const [notificationAnchorEl, setNotificationAnchorEl] =
@@ -278,22 +279,6 @@ export default function MiniDrawer() {
 			<MenuItem onClick={handlelogout}>Log Out</MenuItem>
 		</Menu>
 	);
-	React.useEffect(() => {
-		if (!socket || !user) return;
-
-		socket.connect();
-		const userId = user.id;
-
-		socket.on(`notification:${userId}`, (notification) => {
-			setNotifications((prev) => [notification, ...prev]);
-		});
-
-		return () => {
-			socket.off(`notification:${userId}`);
-			socket.disconnect();
-		};
-	}, [setNotifications, socket, user]);
-
 	const mobileMenuId = "primary-search-account-menu-mobile";
 	React.useEffect(() => {
 		const fetchData = async () => {

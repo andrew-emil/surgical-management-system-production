@@ -7,12 +7,16 @@ import MiniDrawer from "../components/Drawer";
 import { PageTransition } from "./ui/MotionPrimitives";
 
 export default function DefaultLayout() {
-	const { token } = useStateContext();
+	const { status } = useStateContext();
 	const { state } = useNavigation();
 	const location = useLocation();
 
-	if (!token) {
-		return <Navigate to="/login" />;
+	// Wait for the session bootstrap before deciding: a null token while it is still running is
+	// not the same as "signed out".
+	if (status === "loading") return <Loading />;
+
+	if (status !== "authenticated") {
+		return <Navigate to="/login" replace />;
 	}
 
 	return (

@@ -17,10 +17,10 @@ import {
 } from "@mui/material";
 import { convertImage } from "./../../utils/convertImage";
 import { getApiMessage } from "../../types/errors";
-import { decodeJWTToken } from "./../../utils/decodeToken";
 import { FormTextField, FormButton } from "../StyledComponents";
 import { Star, Person } from "@mui/icons-material";
 import axiosClient from "../../axiosClient";
+import { useStateContext } from "../../context/contextprovider";
 
 //TODO: add the api requests to the services
 //TODO: add action
@@ -61,15 +61,14 @@ export default function RatingsSection({
 	const [editingRatingStars, setEditingRatingStars] = useState(0);
 	const [editingRatingComment, setEditingRatingComment] = useState("");
 
-	async function isAuthorizedToRate() {
-		if (!token) return false;
-		const { id } = await decodeJWTToken(token);
-
-		return (
-			surgeryData.team?.some((member) => member.id === id) ||
-			id === surgeryData.metadata?.leadSurgeonId
-		);
-	}
+	// The id comes from /api/auth/me, not from decoding the access token in the browser. The old
+	// version returned a promise, so `!isAuthorizedToRate` was always false and everyone could rate.
+	const { user } = useStateContext();
+	const currentUserId = user?.id ?? null;
+	const isAuthorizedToRate =
+		!!currentUserId &&
+		((surgeryData.team?.some((member) => member.id === currentUserId) ?? false) ||
+			currentUserId === surgeryData.metadata?.leadSurgeonId);
 
 	const handleRatingSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();

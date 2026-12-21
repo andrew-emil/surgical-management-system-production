@@ -14,16 +14,16 @@ import UsersPageRaw from "./admin/pages/UsersPage";
 import AdminLayout from "./components/adminLayout";
 import DefaultLayout from "./components/DefaultLayout";
 import GuestLayout from "./components/GuestLayout";
-import ForgoPassword from "./views/auth/forgot_password";
-import Login from "./views/auth/login";
-import MyAccount from "./views/auth/myAccount";
-import OTP_auth from "./views/auth/OTP_auth";
-import Register from "./views/auth/register";
-import ResetPassword from "./views/auth/reset_password";
+import ForgotPassword from "./views/auth/ForgotPassword";
+import Login from "./views/auth/Login";
+import MyAccount from "./views/auth/MyAccount";
+import Otp from "./views/auth/Otp";
+import Register from "./views/auth/Register";
+import ResetPassword from "./views/auth/ResetPassword";
 import CreateEquipments from "./views/equipments/createEquipment";
 import EditEquipment from "./views/equipments/editEquipment";
 import Equipments from "./views/equipments/equipmentsPage";
-import Home from "./views/home";
+import Home from "./views/Home";
 import NotFoundPage from "./views/not_found";
 import RequestPage from "./views/requests/requestPage";
 import RoleAssignmentPage from "./views/roles/RoleAssignment";
@@ -50,11 +50,8 @@ import SurgicalRolePage from "./views/surgical-roles/SurgicalRoles";
 import Error from "./Error";
 
 //loaders
-import { accountLoader } from "./loaders/accountLoader";
-import { homeLoader } from "./loaders/homeLoader";
 import { openSlotsLoader } from "./loaders/openSlotsLoader";
 import { procedureTypePageLoader } from "./loaders/procedureTypePageLoader";
-import { registerLoader } from "./loaders/registerLoader";
 import { requestManagementLoader } from "./loaders/requestManagementLoader";
 import { requestPageLoader } from "./loaders/requestPageLoader";
 import { roleAssignmentLoader } from "./loaders/roleAssignmentLoader";
@@ -64,11 +61,7 @@ import { surgicalRolePageLoader } from "./loaders/surgicalRolePageLoader";
 
 //actions
 import { createEquipmentAction } from "./actions/createEquipmentAction";
-import { loginAction } from "./actions/loginAction";
-import { myAccountAction } from "./actions/myAccountAction";
-import { registerAction } from "./actions/registerAction";
 import { requestPageAction } from "./actions/requestPageAction";
-import { resetPasswordAction } from "./actions/resetPasswordAction";
 import { roleAssignmentAction } from "./actions/roleAssignmentAction";
 import { requestsForSurgeryLoader } from "./loaders/requestsForSurgeryLoader";
 // The admin pages are legacy JavaScript and are rebuilt in the UI phase (docs/PLAN.md).
@@ -99,7 +92,6 @@ const router = createBrowserRouter([
 			{
 				path: "/",
 				element: <Home />,
-				loader: homeLoader,
 				index: true,
 			},
 			{
@@ -110,8 +102,6 @@ const router = createBrowserRouter([
 			{
 				path: "/account",
 				element: <MyAccount />,
-				loader: accountLoader,
-				action: myAccountAction,
 			},
 			{
 				path: "/add-equipment",
@@ -188,20 +178,11 @@ const router = createBrowserRouter([
 		path: "/",
 		element: <GuestLayout />,
 		children: [
-			{ path: "/login", element: <Login />, action: loginAction },
-			{
-				path: "/register",
-				element: <Register />,
-				loader: registerLoader,
-				action: registerAction,
-			},
-			{ path: "/forgot-password", element: <ForgoPassword /> },
-			{
-				path: "/reset-password",
-				element: <ResetPassword />,
-				action: resetPasswordAction,
-			},
-			{ path: "/otp", element: <OTP_auth /> },
+			{ path: "/login", element: <Login /> },
+			{ path: "/register", element: <Register /> },
+			{ path: "/forgot-password", element: <ForgotPassword /> },
+			{ path: "/reset-password", element: <ResetPassword /> },
+			{ path: "/otp", element: <Otp /> },
 			{ path: "*", element: <NotFoundPage /> },
 		],
 	},
