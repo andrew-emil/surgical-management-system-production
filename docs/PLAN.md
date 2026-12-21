@@ -820,3 +820,12 @@ Both screens took their id from a prop the router never passes, and both used th
   /api/affiliations/1` 200) and saves with `PUT /api/affiliations/1` (200) using the live
   `UpdateAffiliationDto` field names, reporting "Saved. Cairo University Hospitals (Kasr Al-Ainy) is
   up to date." (`docs/screens/phase5/rewire/affiliation-edit.png`).
+
+### Reports panel: blocked on a missing endpoint, not rewired
+
+`ReportPanel` exports through `GET /admin/export?format&startDate&endDate`. There is no export route
+in the .NET API at all - no controller action mentions export, and `grep` over
+`SurgeryManagementSystem.Api/Controllers` for one returns nothing. So this screen is in the same
+position as the surgery family: it cannot be rewired onto an endpoint that does not exist, and the
+export format (CSV/PDF/XLSX) is a backend decision with its own shape, not a URL swap. Left on its
+old path deliberately, and named here rather than ticked.
