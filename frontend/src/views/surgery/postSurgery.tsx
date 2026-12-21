@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import {
 	Alert,
 	AlertTitle,
@@ -8,35 +8,46 @@ import {
 	Skeleton,
 	Typography,
 } from "@mui/material";
+import { Navigate, useLocation } from "react-router-dom";
+
+import axiosClient from "../../axiosClient";
 import {
 	FormCard,
 	FormContainer,
 	FormTextField,
 } from "../../components/StyledComponents";
-import { Navigate, useLocation } from "react-router";
-import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 
 const OUTCOME = {
 	SUCCESS: "success",
 	FAILURE: "failure",
-};
+} as const;
 
 const DISCHARGE_STATUS = {
 	under_observation: "UNDER OBSERVATION",
 	discharged: "DISCHARGED",
 	transferred: "TRANSFERRED",
 	deceased: "DECEASED",
-};
+} as const;
+
+interface PostSurgeryForm {
+	surgeryId: string;
+	surgicalTimeMinutes: string;
+	outcome: string;
+	complications: string;
+	dischargeStatus: string;
+	caseNotes: string;
+}
 
 export default function PostSurgery() {
 	const query = new URLSearchParams(useLocation().search);
-	const id = parseInt(query.get("id"));
+	const id = Number.parseInt(query.get("id") ?? "", 10);
 
 	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState(null);
+	const [error, setError] = useState<string | null>(null);
 	const [redirect, setRedirect] = useState(false);
 
-	const [formData, setFormData] = useState({
+	const [formData, setFormData] = useState<PostSurgeryForm>({
 		surgeryId: "",
 		surgicalTimeMinutes: "",
 		outcome: "",
@@ -45,19 +56,18 @@ export default function PostSurgery() {
 		caseNotes: "",
 	});
 
-	const handleChange = (e) => {
-		const { name, value } = e.target;
-		setFormData((prev) => ({
-			...prev,
-			[name]: value,
-		}));
+	const handleChange = (
+		event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+	) => {
+		const { name, value } = event.target;
+		setFormData((prev) => ({ ...prev, [name]: value }));
 	};
 
-	const handleSubmit = (e) => {
-		e.preventDefault();
+	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
 
 		const payload = {
-			surgeryId: Number(id),
+			surgeryId: id,
 			surgicalTimeMinutes: Number(formData.surgicalTimeMinutes),
 			outcome: formData.outcome || undefined,
 			complications: formData.complications || undefined,
@@ -67,23 +77,26 @@ export default function PostSurgery() {
 
 		setLoading(true);
 		axiosClient
-			.post("/surgery/post-surgery", payload, { withCredentials: true })
-			.then(({ data }) => {
+			.post("/surgery/post-surgery", payload)
+			.then(() => {
 				setRedirect(true);
 			})
-			.catch((err) => {
-				setError(err.response.message);
+			.catch((caught: unknown) => {
+				setError(getApiMessage(caught, "The outcome could not be saved."));
 			})
 			.finally(() => {
 				setLoading(false);
 			});
 	};
+
 	if (loading) {
 		return <Skeleton variant="rounded" width="100%" height={600} />;
 	}
+
 	if (redirect) {
 		return <Navigate to="/surgeries" />;
 	}
+
 	return (
 		<FormContainer sx={{ minHeight: "90vh" }}>
 			{error && (

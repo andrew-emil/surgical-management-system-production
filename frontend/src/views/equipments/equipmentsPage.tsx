@@ -30,6 +30,26 @@ interface EquipmentRow {
   photo: string;
 }
 
+function descendingComparator(
+  a: EquipmentRow,
+  b: EquipmentRow,
+  orderBy: keyof EquipmentRow
+) {
+  if (b[orderBy] < a[orderBy]) {
+    return -1;
+  }
+  if (b[orderBy] > a[orderBy]) {
+    return 1;
+  }
+  return 0;
+}
+
+function getComparator(order: "asc" | "desc", orderBy: keyof EquipmentRow) {
+  return order === "desc"
+    ? (a: EquipmentRow, b: EquipmentRow) => descendingComparator(a, b, orderBy)
+    : (a: EquipmentRow, b: EquipmentRow) => -descendingComparator(a, b, orderBy);
+}
+
 export default function Equipments() {
   const [rows, setRows] = React.useState<EquipmentRow[]>([]);
   function createData(
@@ -58,26 +78,6 @@ export default function Equipments() {
         setRows([]);
       });
   }, []);
-
-  function descendingComparator(
-    a: EquipmentRow,
-    b: EquipmentRow,
-    orderBy: keyof EquipmentRow
-  ) {
-    if (b[orderBy] < a[orderBy]) {
-      return -1;
-    }
-    if (b[orderBy] > a[orderBy]) {
-      return 1;
-    }
-    return 0;
-  }
-
-  function getComparator(order: "asc" | "desc", orderBy: keyof EquipmentRow) {
-    return order === "desc"
-      ? (a: EquipmentRow, b: EquipmentRow) => descendingComparator(a, b, orderBy)
-      : (a: EquipmentRow, b: EquipmentRow) => -descendingComparator(a, b, orderBy);
-  }
 
   const headCells = [
     {

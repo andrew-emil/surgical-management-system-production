@@ -1,60 +1,100 @@
 import {
-	Typography,
-	Container,
-	Skeleton,
 	Button,
+	Container,
+	Dialog,
+	DialogActions,
+	DialogContent,
+	DialogTitle,
+	Paper,
+	Skeleton,
 	Table,
 	TableBody,
 	TableCell,
 	TableContainer,
 	TableHead,
 	TableRow,
-	Paper,
-	Dialog,
-	DialogTitle,
-	DialogContent,
-	DialogActions,
+	Typography,
 } from "@mui/material";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import axiosClient from "./../../axiosClient";
-import PropTypes from "prop-types";
+
+/** The affiliation shape the old Node API returned. No .NET CRUD equivalent yet. */
+interface AffiliationRow {
+	id: number;
+	name?: string;
+	city?: string;
+	country?: string;
+	address?: string;
+	institution_type?: string;
+}
+
+interface AffiliationListResponse {
+	affiliations?: AffiliationRow[];
+}
+
+/** The admin shell passes its own navigate and selection; the router mounts the page bare. */
+interface AffiliationPageProps {
+	navigate?: (path: string) => void;
+	selectedAffiliationId?: number | string | null;
+	setSelectedAffiliationId?: (id: string | null) => void;
+}
+
 const AffiliationPage = ({
-	navigate,
-	selectedAffiliationId,
-	setSelectedAffiliationId,
-}) => {
-	const [affiliations, setAffiliations] = useState([]);
+	navigate: navigateProp,
+	selectedAffiliationId: selectedProp,
+	setSelectedAffiliationId: setSelectedProp,
+}: AffiliationPageProps = {}) => {
+	const routerNavigate = useNavigate();
+	const navigate = navigateProp ?? ((path: string) => routerNavigate(path));
+	// Without the prop (the router mounts this page with none) the selection lives here.
+	const [localSelected, setLocalSelected] = useState<string | null>(null);
+	const selectedAffiliationId = selectedProp ?? localSelected;
+
+	// The prop carries ids as strings, the rows carry numbers; one helper keeps both callers happy.
+	const selectAffiliation = (id: number | null) => {
+		const next = id === null ? null : String(id);
+		if (setSelectedProp) setSelectedProp(next);
+		else setLocalSelected(next);
+	};
+	const [affiliations, setAffiliations] = useState<AffiliationRow[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
 
 	useEffect(() => {
+		let active = true;
+
 		const fetchData = async () => {
 			try {
-				const response = await axiosClient.get("affiliation", {
-					withCredentials: true,
-				});
-
-				const { data } = response;
-				setAffiliations(data.affiliations);
+				const { data } = await axiosClient.get<AffiliationListResponse>(
+					"affiliation"
+				);
+				if (active) setAffiliations(data.affiliations ?? []);
+			} catch {
+				// A failed load leaves the table empty rather than crashing the page.
+				if (active) setAffiliations([]);
 			} finally {
-				setLoading(false);
+				if (active) setLoading(false);
 			}
 		};
 
-		fetchData();
+		void fetchData();
+
+		return () => {
+			active = false;
+		};
 	}, []);
 
 	const handleDeleteConfirm = async () => {
 		try {
-			await axiosClient.delete(`affiliation/${selectedAffiliationId}`, {
-				withCredentials: true,
-			});
+			await axiosClient.delete(`affiliation/${selectedAffiliationId}`);
 			setAffiliations((prev) =>
 				prev.filter((affiliation) => affiliation.id !== selectedAffiliationId)
 			);
-			setSelectedAffiliationId(null);
-		} catch (error) {
-			console.error("Failed to delete affiliation:", error);
+			selectAffiliation(null);
+		} catch {
+			// The dialog closes either way; the row stays if the delete did not happen.
 		} finally {
 			setOpenDeleteDialog(false);
 		}
@@ -119,10 +159,8 @@ const AffiliationPage = ({
 						{affiliations.map((affiliation) => (
 							<TableRow
 								key={affiliation.id}
-								onClick={() => {
-									setSelectedAffiliationId(affiliation.id);
-								}}
-								selected={selectedAffiliationId === affiliation.id}
+								onClick={() => selectAffiliation(affiliation.id)}
+								selected={selectedAffiliationId === String(affiliation.id)}
 								hover
 								sx={{ cursor: "pointer" }}>
 								<TableCell>{affiliation.name}</TableCell>
@@ -152,12 +190,6 @@ const AffiliationPage = ({
 			</Dialog>
 		</Container>
 	);
-};
-
-AffiliationPage.propTypes = {
-	navigate: PropTypes.func.isRequired,
-	selectedAffiliationId: PropTypes.string,
-	setSelectedAffiliationId: PropTypes.func.isRequired,
 };
 
 export default AffiliationPage;

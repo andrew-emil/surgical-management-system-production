@@ -1,69 +1,64 @@
-import { useRef, useState } from "react";
-import {
-	FormCard,
-	FormContainer,
-	FormTextField,
-	FormButton,
-	FormTitle,
-} from "../../components/StyledComponents";
+import { useRef, useState, type FormEvent } from "react";
 import {
 	Alert,
 	AlertTitle,
-	MenuItem,
-	InputLabel,
-	Select,
 	FormControl,
+	InputLabel,
+	MenuItem,
+	Select,
 } from "@mui/material";
-import axiosClient from "../../axiosClient";
 
-const institutionTypes = {
-	HOSPITAL: "Hospital",
-	CLINIC: "Clinic",
-	RESEARCH_CENTER: "Research Center",
-	UNIVERSITY: "University",
-	MEDICAL_SCHOOL: "Medical School",
-	PRIVATE_PRACTICE: "Private Practice",
-};
+import axiosClient from "../../axiosClient";
+import {
+	FormButton,
+	FormCard,
+	FormContainer,
+	FormTextField,
+	FormTitle,
+} from "../../components/StyledComponents";
+import { getApiMessage } from "../../types/errors";
+
+const institutionTypes = [
+	"Hospital",
+	"Clinic",
+	"Research Center",
+	"University",
+	"Medical School",
+	"Private Practice",
+] as const;
 
 const CreateAffiliation = () => {
-	const nameRef = useRef();
-	const countryRef = useRef();
-	const cityRef = useRef();
-	const addressRef = useRef();
-	const [err, setErr] = useState(null);
+	const nameRef = useRef<HTMLInputElement | null>(null);
+	const countryRef = useRef<HTMLInputElement | null>(null);
+	const cityRef = useRef<HTMLInputElement | null>(null);
+	const addressRef = useRef<HTMLInputElement | null>(null);
+	const [error, setError] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
-	const [msg, setMsg] = useState(null);
-	const [selectedType, setSelectedType] = useState(
-		Object.values(institutionTypes)[0]
-	);
+	const [message, setMessage] = useState<string | null>(null);
+	const [selectedType, setSelectedType] = useState<string>(institutionTypes[0]);
 
-	const handleChange = (event) => {
-		setSelectedType(event.target.value);
-	};
-
-	const submit = async (ev) => {
-		ev.preventDefault();
+	const submit = async (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
 		setIsLoading(true);
-		setErr(null)
-		setMsg(null)
+		setError(null);
+		setMessage(null);
+
 		const payload = {
-			name: nameRef.current.value,
-			country: countryRef.current.value,
-			city: cityRef.current.value,
-			address: addressRef.current.value,
+			name: nameRef.current?.value ?? "",
+			country: countryRef.current?.value ?? "",
+			city: cityRef.current?.value ?? "",
+			address: addressRef.current?.value ?? "",
 			institution_type: selectedType,
 		};
 
 		try {
-			const response = await axiosClient.post("/affiliation", payload, {
-				withCredentials: true,
-			});
-
-			const { data } = response;
-			setMsg(data.message);
-		} catch (err) {
-			console.error(err);
-			setErr(err.response.message);
+			const { data } = await axiosClient.post<{ message?: string }>(
+				"/affiliation",
+				payload
+			);
+			setMessage(data.message ?? "Affiliation created");
+		} catch (caught) {
+			setError(getApiMessage(caught, "The affiliation could not be created."));
 		} finally {
 			setIsLoading(false);
 		}
@@ -72,16 +67,16 @@ const CreateAffiliation = () => {
 	return (
 		<FormContainer>
 			<FormCard>
-				{err && (
+				{error && (
 					<Alert severity="error" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Error</AlertTitle>
-						{err}
+						{error}
 					</Alert>
 				)}
-				{msg && (
+				{message && (
 					<Alert severity="success" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Success</AlertTitle>
-						{msg}
+						{message}
 					</Alert>
 				)}
 				<FormTitle>Add Affiliation</FormTitle>
@@ -118,7 +113,7 @@ const CreateAffiliation = () => {
 						fullWidth
 						required
 					/>
-					<FormControl fullWidth sx={{marginBottom: '1rem'}}>
+					<FormControl fullWidth sx={{ marginBottom: "1rem" }}>
 						<InputLabel id="institution-type-label">
 							Institution Type
 						</InputLabel>
@@ -127,9 +122,9 @@ const CreateAffiliation = () => {
 							id="institution-type"
 							value={selectedType}
 							label="Institution Type"
-							onChange={handleChange}
+							onChange={(event) => setSelectedType(event.target.value)}
 							required>
-							{Object.values(institutionTypes).map((type) => (
+							{institutionTypes.map((type) => (
 								<MenuItem key={type} value={type}>
 									{type}
 								</MenuItem>
