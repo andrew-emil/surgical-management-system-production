@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Audit;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
 using SurgeryManagementSystem.Core.IServices;
@@ -9,7 +10,8 @@ using SurgeryManagementSystem.Shared.Exceptions;
 
 namespace SurgeryManagementSystem.Service.Services.AffiliationServices;
 
-public class AffiliationService(IUnitOfWork unitOfWork) : IAffiliationService
+public class AffiliationService(IUnitOfWork unitOfWork, IAuditWriter auditWriter)
+    : IAffiliationService
 {
     public async Task<IReadOnlyList<AffiliationSummaryDto>> GetAllAsync(
         CancellationToken ct = default
@@ -67,6 +69,17 @@ public class AffiliationService(IUnitOfWork unitOfWork) : IAffiliationService
         await repository.AddAsync(affiliation);
         await unitOfWork.CompleteAsync();
 
+        // Written after the save because the row's identity is what the audit row points at.
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Insert,
+                nameof(Affiliation),
+                affiliation.Id.ToString(),
+                NewValues: new { affiliation.Name, Type = input.InstitutionType.ToString(), affiliation.City, affiliation.Country }
+            ),
+            ct
+        );
+
         return MapToDetail(affiliation);
     }
 
@@ -94,6 +107,14 @@ public class AffiliationService(IUnitOfWork unitOfWork) : IAffiliationService
 
         await EnsureUniqueAsync(repository, input, excludeId: affiliationId, ct);
 
+        var before = new
+        {
+            affiliation.Name,
+            Type = affiliation.InstitutionType.ToString(),
+            affiliation.City,
+            affiliation.Country,
+        };
+
         affiliation.Name = input.Name;
         affiliation.InstitutionType = input.InstitutionType;
         affiliation.Address = input.Address;
@@ -103,6 +124,16 @@ public class AffiliationService(IUnitOfWork unitOfWork) : IAffiliationService
         affiliation.LogoUrl = input.LogoUrl;
 
         repository.Update(affiliation);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Update,
+                nameof(Affiliation),
+                affiliation.Id.ToString(),
+                OldValues: before,
+                NewValues: new { affiliation.Name, Type = input.InstitutionType.ToString(), affiliation.City, affiliation.Country }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
 
         return MapToDetail(affiliation);
@@ -134,6 +165,15 @@ public class AffiliationService(IUnitOfWork unitOfWork) : IAffiliationService
         affiliation.DeletedAt = DateTimeOffset.UtcNow;
 
         repository.Update(affiliation);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Delete,
+                nameof(Affiliation),
+                affiliation.Id.ToString(),
+                OldValues: new { affiliation.Name, affiliation.City, affiliation.Country }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
     }
 

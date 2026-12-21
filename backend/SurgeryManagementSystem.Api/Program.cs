@@ -94,7 +94,9 @@ public static class Program
                 };
             });
 
-        builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        // The audit writer reads the actor and the request from the running request.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
         builder.Services.AddAuthorization(options =>
         {
             foreach (PermissionDefinition permission in PermissionCodes.All)

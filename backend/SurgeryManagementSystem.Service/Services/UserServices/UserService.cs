@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Audit;
 using SurgeryManagementSystem.Core.Authorization;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
@@ -18,7 +19,8 @@ public class UserService(
     IPasswordService passwordService,
     ITokenService tokenService,
     IPermissionProvider permissionProvider,
-    IImageStore imageStore
+    IImageStore imageStore,
+    IAuditWriter auditWriter
 ) : IUserService
 {
     public async Task<UserProfileDto> GetUserProfileAsync(
@@ -378,6 +380,16 @@ public class UserService(
         user.LockoutEndAt = null;
 
         unitOfWork.Repository<User>().Update(user);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Approve,
+                nameof(User),
+                user.Id.ToString(),
+                OldValues: new { AccountStatus = AccountStatus.Pending.ToString() },
+                NewValues: new { AccountStatus = user.AccountStatus.ToString() }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
     }
 
@@ -394,6 +406,15 @@ public class UserService(
         user.UpdatedAt = DateTimeOffset.UtcNow;
 
         unitOfWork.Repository<User>().Update(user);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Reject,
+                nameof(User),
+                user.Id.ToString(),
+                NewValues: new { AccountStatus = user.AccountStatus.ToString(), user.RejectionReason }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
     }
 
@@ -533,6 +554,8 @@ public class UserService(
         if (target.RoleId == role.Id)
             return MapToAdminUser(target);
 
+        string? previousRole = target.Role?.Name;
+
         target.RoleId = role.Id;
         target.Role = role;
         target.UpdatedAt = DateTimeOffset.UtcNow;
@@ -540,6 +563,16 @@ public class UserService(
         target.TokenVersion++;
 
         userRepository.Update(target);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Update,
+                nameof(User),
+                target.Id.ToString(),
+                OldValues: new { Role = previousRole },
+                NewValues: new { Role = role.Name }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
 
         return MapToAdminUser(target);

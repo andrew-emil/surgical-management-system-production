@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
 using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Audit;
+using SurgeryManagementSystem.Core.Enums;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Shared.DTOs.SurgicalRoles;
@@ -8,7 +10,8 @@ using SurgeryManagementSystem.Shared.Exceptions;
 
 namespace SurgeryManagementSystem.Service.Services.SurgicalRoleServices;
 
-public class SurgicalRoleService(IUnitOfWork unitOfWork) : ISurgicalRoleService
+public class SurgicalRoleService(IUnitOfWork unitOfWork, IAuditWriter auditWriter)
+    : ISurgicalRoleService
 {
     public async Task<IReadOnlyList<SurgicalRoleDto>> GetAllAsync(CancellationToken ct = default) =>
         await unitOfWork
@@ -62,6 +65,17 @@ public class SurgicalRoleService(IUnitOfWork unitOfWork) : ISurgicalRoleService
         await repository.AddAsync(surgicalRole);
         await unitOfWork.CompleteAsync();
 
+        // Written after the save because the row's identity is what the audit row points at.
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Insert,
+                nameof(SurgicalRole),
+                surgicalRole.Id.ToString(),
+                NewValues: new { surgicalRole.Name, surgicalRole.Description }
+            ),
+            ct
+        );
+
         return MapToDto(surgicalRole);
     }
 
@@ -94,10 +108,22 @@ public class SurgicalRoleService(IUnitOfWork unitOfWork) : ISurgicalRoleService
                 throw new ConflictException($"A surgical role named \"{name}\" already exists");
         }
 
+        var before = new { surgicalRole.Name, surgicalRole.Description };
+
         surgicalRole.Name = name;
         surgicalRole.Description = NormaliseDescription(dto.Description);
 
         repository.Update(surgicalRole);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Update,
+                nameof(SurgicalRole),
+                surgicalRole.Id.ToString(),
+                OldValues: before,
+                NewValues: new { surgicalRole.Name, surgicalRole.Description }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
 
         return MapToDto(surgicalRole);
@@ -158,6 +184,15 @@ public class SurgicalRoleService(IUnitOfWork unitOfWork) : ISurgicalRoleService
             );
 
         repository.Delete(surgicalRole);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Delete,
+                nameof(SurgicalRole),
+                surgicalRole.Id.ToString(),
+                OldValues: new { surgicalRole.Name }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
     }
 

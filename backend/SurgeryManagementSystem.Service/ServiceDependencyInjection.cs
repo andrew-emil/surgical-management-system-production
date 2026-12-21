@@ -4,6 +4,7 @@ using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Service.Events;
 using SurgeryManagementSystem.Service.Events.Handlers;
 using SurgeryManagementSystem.Service.Services.AffiliationServices;
+using SurgeryManagementSystem.Service.Services.AuditServices;
 using SurgeryManagementSystem.Service.Services.AuthServices;
 using SurgeryManagementSystem.Service.Services.DepartmentServices;
 using SurgeryManagementSystem.Service.Services.EmailService;
@@ -45,6 +46,8 @@ public static class ServiceDependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IProcedureTypeService, ProcedureTypeService>();
         services.AddScoped<ISurgicalRoleService, SurgicalRoleService>();
+        services.AddScoped<IAuditWriter, AuditWriter>();
+        services.AddScoped<IAuditService, AuditService>();
 
         services.AddSingleton<EmailSettings>();
         services.AddSingleton<IEmailTemplateRenderer, EmailTemplateRenderer>();

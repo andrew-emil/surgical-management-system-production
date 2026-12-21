@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Audit;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
 using SurgeryManagementSystem.Core.Events;
@@ -21,7 +22,8 @@ public class AuthService(
     IPermissionProvider permissionProvider,
     IEventPublisher eventPublisher,
     AccountLockoutSettings accountLockout,
-    IDevOtpSink devOtpSink
+    IDevOtpSink devOtpSink,
+    IAuditWriter auditWriter
 ) : IAuthService
 {
     private const string InvalidCredentials = "Invalid credentials";
@@ -88,6 +90,17 @@ public class AuthService(
         if (user is null || user.IsDeleted || user.AccountStatus != AccountStatus.Active)
         {
             passwordService.Verify(password, DummyPasswordHash);
+            // Committed before the throw: there is no later commit for a refused request to join.
+            await auditWriter.WriteNowAsync(
+                new AuditEntry(
+                    AuditAction.LoginFailed,
+                    nameof(User),
+                    user?.Id.ToString(),
+                    NewValues: new { Email = normalizedEmail, Reason = "Unknown, deleted or inactive account" },
+                    ActorUserId: user?.Id,
+                    ActorEmail: normalizedEmail
+                )
+            );
             throw new UnauthorizedException(InvalidCredentials);
         }
 
@@ -97,6 +110,16 @@ public class AuthService(
             // caller the account is locked would confirm that the account exists. The lockout
             // itself is what protects the account, not the response.
             passwordService.Verify(password, DummyPasswordHash);
+            await auditWriter.WriteNowAsync(
+                new AuditEntry(
+                    AuditAction.LoginFailed,
+                    nameof(User),
+                    user.Id.ToString(),
+                    NewValues: new { Email = user.Email, Reason = "Account locked out" },
+                    ActorUserId: user.Id,
+                    ActorEmail: user.Email
+                )
+            );
             throw new UnauthorizedException(InvalidCredentials);
         }
 
@@ -104,6 +127,16 @@ public class AuthService(
         {
             RegisterFailedAttempt(user, utcNow);
             _userRepo.Update(user);
+            await auditWriter.WriteNowAsync(
+                new AuditEntry(
+                    AuditAction.LoginFailed,
+                    nameof(User),
+                    user.Id.ToString(),
+                    NewValues: new { Email = user.Email, Reason = "Wrong password" },
+                    ActorUserId: user.Id,
+                    ActorEmail: user.Email
+                )
+            );
             await unitOfWork.CompleteAsync();
             throw new UnauthorizedException(InvalidCredentials);
         }
@@ -113,6 +146,17 @@ public class AuthService(
         user.LockoutEndAt = null;
         _userRepo.Update(user);
         string otp = await GenerateOtpForUser(user);
+
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Login,
+                nameof(User),
+                user.Id.ToString(),
+                NewValues: new { user.Email },
+                ActorUserId: user.Id,
+                ActorEmail: user.Email
+            )
+        );
 
         await eventPublisher.PublishAsync(
             new UserLoggedInEvent(user.Id, user.Email, user.FirstName, otp, OtpExpirationMinutes)
@@ -293,6 +337,17 @@ public class AuthService(
         };
 
         await _userRepo.AddAsync(newUser);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Signup,
+                nameof(User),
+                newUser.Id.ToString(),
+                NewValues: new { newUser.Email, Role = role.Name, Department = department.Name },
+                ActorUserId: newUser.Id,
+                ActorEmail: newUser.Email,
+                ActorRole: role.Name
+            )
+        );
         await GenerateOtpForUser(newUser);
 
         await eventPublisher.PublishAsync(

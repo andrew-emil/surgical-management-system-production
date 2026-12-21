@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Audit;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
 using SurgeryManagementSystem.Core.IServices;
@@ -9,7 +10,8 @@ using SurgeryManagementSystem.Shared.Exceptions;
 
 namespace SurgeryManagementSystem.Service.Services.ProcedureTypeServices;
 
-public class ProcedureTypeService(IUnitOfWork unitOfWork) : IProcedureTypeService
+public class ProcedureTypeService(IUnitOfWork unitOfWork, IAuditWriter auditWriter)
+    : IProcedureTypeService
 {
     public async Task<IReadOnlyList<ProcedureTypeDto>> GetAllAsync(CancellationToken ct = default)
     {
@@ -79,6 +81,17 @@ public class ProcedureTypeService(IUnitOfWork unitOfWork) : IProcedureTypeServic
         await repository.AddAsync(procedureType);
         await unitOfWork.CompleteAsync();
 
+        // Written after the save because the row's identity is what the audit row points at.
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Insert,
+                nameof(ProcedureType),
+                procedureType.Id.ToString(),
+                NewValues: new { procedureType.Name, Category = category.ToString(), procedureType.StandardCptCode }
+            ),
+            ct
+        );
+
         return MapToDto(procedureType);
     }
 
@@ -125,11 +138,28 @@ public class ProcedureTypeService(IUnitOfWork unitOfWork) : IProcedureTypeServic
                 );
         }
 
+        var before = new
+        {
+            procedureType.Name,
+            Category = procedureType.SupervisionCategory.ToString(),
+            procedureType.StandardCptCode,
+        };
+
         procedureType.Name = name;
         procedureType.SupervisionCategory = category;
         procedureType.StandardCptCode = cptCode;
 
         repository.Update(procedureType);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Update,
+                nameof(ProcedureType),
+                procedureType.Id.ToString(),
+                OldValues: before,
+                NewValues: new { procedureType.Name, Category = category.ToString(), procedureType.StandardCptCode }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
 
         return MapToDto(procedureType);
@@ -189,6 +219,15 @@ public class ProcedureTypeService(IUnitOfWork unitOfWork) : IProcedureTypeServic
             );
 
         repository.Delete(procedureType);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Delete,
+                nameof(ProcedureType),
+                procedureType.Id.ToString(),
+                OldValues: new { procedureType.Name, Category = procedureType.SupervisionCategory.ToString() }
+            ),
+            ct
+        );
         await unitOfWork.CompleteAsync();
     }
 

@@ -11,6 +11,7 @@ public static class PermissionCodes
     public const string NotificationsManage = "notifications.manage";
     public const string UsersApprove = "users.approve";
     public const string UsersManage = "users.manage";
+    public const string AuditView = "audit.view";
     public const string ProcedureTypesManage = "proceduretypes.manage";
     public const string SurgicalRolesManage = "surgicalroles.manage";
     public const string AffiliationsManage = "affiliations.manage";
@@ -24,6 +25,7 @@ public static class PermissionCodes
         new(NotificationsManage, "Send and manage notifications", "Notifications"),
         new(UsersApprove, "Approve or reject newly registered accounts", "Users"),
         new(UsersManage, "List user accounts and change their roles", "Users"),
+        new(AuditView, "Read the audit trail", "Audit"),
         new(ProcedureTypesManage, "Create, update and delete procedure types", "Procedure types"),
         new(SurgicalRolesManage, "Create, update and delete surgical roles", "Surgical roles"),
         new(AffiliationsManage, "Create, update and delete affiliations", "Affiliations"),
