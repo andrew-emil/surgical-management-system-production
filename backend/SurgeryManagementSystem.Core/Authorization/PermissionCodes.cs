@@ -12,6 +12,7 @@ public static class PermissionCodes
     public const string UsersApprove = "users.approve";
     public const string ProcedureTypesManage = "proceduretypes.manage";
     public const string SurgicalRolesManage = "surgicalroles.manage";
+    public const string AffiliationsManage = "affiliations.manage";
 
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
@@ -23,5 +24,6 @@ public static class PermissionCodes
         new(UsersApprove, "Approve or reject newly registered accounts", "Users"),
         new(ProcedureTypesManage, "Create, update and delete procedure types", "Procedure types"),
         new(SurgicalRolesManage, "Create, update and delete surgical roles", "Surgical roles"),
+        new(AffiliationsManage, "Create, update and delete affiliations", "Affiliations"),
     ];
 }
