@@ -18,7 +18,6 @@
     "@mui/material": "^6.5.0",
     "@mui/utils": "^6.4.9",
     "@tanstack/react-query": "^5.81.2",
-    "@toolpad/core": "^0.13.0",
     "axios": "^1.22.0",
     "chart.js": "^4.6.3",
     "motion": "^12.6.0",
