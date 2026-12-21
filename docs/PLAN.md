@@ -646,11 +646,17 @@ Two of these were failures before this measurement, and both were fixed in the s
 
 1. Login -> OTP -> dashboard: passes. Tab and typing only, ending on the dashboard, no pointer
    events.
-2. Create surgery: not verified. The form is reachable by Tab from Name through Date, Time, and the
-   three selects (Affiliations, Procedure Type, and the stepper's Complete Step are all named and
-   operable from the keyboard), but the Department select stays disabled after an affiliation is
-   picked, so the run ends on a validation error instead of a created surgery. Whether that is the
-   chosen affiliation having no departments or a defect is not yet established.
+2. Create surgery: settled as a defect, fixed, still not a passing flow. The Department select was
+   never a data fact. `/create_surgery` called three endpoints that do not exist: `GET /affiliation`
+   (404, the surface is `/api/affiliations`), `GET /surgery-equipments` (404, the surface is
+   `/api/surgical-equipments`, and it answers `{ items }`), and `GET /departments/{affiliation}`,
+   which is "one department by id" and answers with an object, not the list for an affiliation
+   (`/api/departments/affiliation/{id}`). The third one read `.departments` off a single department,
+   set the list to `undefined`, and left the Department select disabled for every affiliation. All
+   three are fixed. After the fix the whole form is reachable by Tab, all five comboboxes are named,
+   and Complete Step reports the missing fields properly. The flow still does not pass because the
+   harness does not yet type into the right inputs on this screen: the form reads its values from
+   refs, and the keyboard run leaves them empty and gets the validation message.
 3. Admin role change: blocked, not failed. `/admin/users` requests `/api/admin/users?page=1`, which
    returns 404; the real surface is `/api/users/list`. The screen therefore renders an empty table
    and an error snackbar, so there is no role control to operate. This is row 5 of the piece-5 table

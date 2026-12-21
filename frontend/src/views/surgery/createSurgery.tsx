@@ -120,22 +120,22 @@ function StepOne({ payload, setPayload, onComplete }: StepProps) {
 	useEffect(() => {
 		setLoading(true);
 		axiosClient
-			.get("/affiliation")
+			.get("/affiliations", { withCredentials: true })
 			.then(({ data }) => {
-				setAffiliationData(data.affiliations);
+				setAffiliationData(Array.isArray(data) ? data : (data.affiliations ?? []));
 				setLoading(false);
 			})
-			.catch(() => {});
+			.catch(() => setLoading(false));
 	}, []);
 	useEffect(() => {
 		setLoading(true);
 		axiosClient
-			.get("/surgery-equipments", { withCredentials: true })
+			.get("/surgical-equipments", { withCredentials: true })
 			.then(({ data }) => {
-				setEquipmentData(data.equipments);
+				setEquipmentData(Array.isArray(data) ? data : (data.items ?? []));
 				setLoading(false);
 			})
-			.catch(() => {});
+			.catch(() => setLoading(false));
 	}, []);
 	useEffect(() => {
 		setLoading(true);
@@ -150,12 +150,16 @@ function StepOne({ payload, setPayload, onComplete }: StepProps) {
 
 	useEffect(() => {
 		if (affiliation) {
+			// GET /departments/{id} is "one department by id" and answers with an object; the list
+			// for an affiliation is GET /departments/affiliation/{affiliationId}. Calling the former
+			// here read `.departments` off a single department, set the list to undefined, and left
+			// the Department select disabled (and the screen crashing) after any affiliation pick.
 			axiosClient
-				.get(`/departments/${affiliation}`, { withCredentials: true })
+				.get(`/departments/affiliation/${affiliation}`, { withCredentials: true })
 				.then(({ data }) => {
-					setDepartmentData(data.departments);
+					setDepartmentData(Array.isArray(data) ? data : []);
 				})
-				.catch(() => {});
+				.catch(() => setDepartmentData([]));
 		}
 	}, [affiliation]);
 
