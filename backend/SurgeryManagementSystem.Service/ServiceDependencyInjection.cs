@@ -11,6 +11,7 @@ using SurgeryManagementSystem.Service.Services.EquipmentServices;
 using SurgeryManagementSystem.Service.Services.ImageServices;
 using SurgeryManagementSystem.Service.Services.NotificationServices;
 using SurgeryManagementSystem.Service.Services.ProcedureTypeServices;
+using SurgeryManagementSystem.Service.Services.SurgicalRoleServices;
 using SurgeryManagementSystem.Service.Services.RoleServices;
 using SurgeryManagementSystem.Service.Services.UserServices;
 using SurgeryManagementSystem.Shared.Settings;
@@ -43,6 +44,7 @@ public static class ServiceDependencyInjection
         services.AddScoped<ISurgicalEquipmentService, SurgicalEquipmentService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IProcedureTypeService, ProcedureTypeService>();
+        services.AddScoped<ISurgicalRoleService, SurgicalRoleService>();
 
         services.AddSingleton<EmailSettings>();
         services.AddSingleton<IEmailTemplateRenderer, EmailTemplateRenderer>();
