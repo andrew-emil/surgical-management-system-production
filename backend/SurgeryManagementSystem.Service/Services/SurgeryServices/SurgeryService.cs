@@ -392,6 +392,83 @@ public class SurgeryService(
         );
     }
 
+
+    public async Task<SurgeryDetailDto> RecordOutcomeAsync(
+        Guid callerId,
+        Guid surgeryId,
+        RecordOutcomeDto dto,
+        CancellationToken ct = default
+    )
+    {
+        Surgery surgery = await LoadForWriteAsync(callerId, surgeryId, ct);
+
+        if (surgery.Status == SurgeryStatus.Completed)
+            throw new ConflictException("This surgery already has an outcome.");
+
+        if (dto.SurgicalTimeMinutes <= 0)
+            throw new BadRequestException("Surgical time must be a positive number of minutes.");
+
+        if (
+            !Enum.TryParse(dto.Outcome, ignoreCase: true, out SurgicalOutcome outcome)
+            || !Enum.IsDefined(outcome)
+        )
+            throw new BadRequestException(
+                "Outcome must be one of: " + string.Join(", ", Enum.GetNames<SurgicalOutcome>())
+            );
+
+        if (
+            !Enum.TryParse(dto.DischargeStatus, ignoreCase: true, out DischargeStatus discharge)
+            || !Enum.IsDefined(discharge)
+        )
+            throw new BadRequestException(
+                "Discharge status must be one of: "
+                    + string.Join(", ", Enum.GetNames<DischargeStatus>())
+            );
+
+        if (dto.Complications is { Count: > 20 })
+            throw new BadRequestException("At most 20 complications can be recorded.");
+
+        var outcomeRow = new SurgeryOutcome
+        {
+            SurgeryId = surgery.Id,
+            SurgicalTimeMinutes = dto.SurgicalTimeMinutes,
+            Outcome = outcome,
+            DischargeStatus = discharge,
+            DischargedAt = dto.DischargedAt,
+            Complications = NormaliseList(dto.Complications),
+            ComplicationNotes = dto.ComplicationNotes,
+            CaseNotes = dto.CaseNotes,
+            RecordedById = callerId,
+        };
+
+        await unitOfWork.Repository<SurgeryOutcome>().AddAsync(outcomeRow);
+
+        // The outcome is the only thing that completes a surgery, and it does it in one save so a
+        // failure cannot leave a completed surgery with no outcome.
+        surgery.Status = SurgeryStatus.Completed;
+        unitOfWork.Repository<Surgery>().Update(surgery);
+        await unitOfWork.CompleteAsync();
+
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Update,
+                nameof(Surgery),
+                surgery.Id.ToString(),
+                NewValues: new
+                {
+                    Status = surgery.Status.ToString(),
+                    outcomeRow.SurgicalTimeMinutes,
+                    Outcome = outcomeRow.Outcome.ToString(),
+                    DischargeStatus = outcomeRow.DischargeStatus.ToString(),
+                },
+                ActorUserId: callerId
+            ),
+            ct
+        );
+
+        return await GetAsync(callerId, surgery.Id, ct);
+    }
+
     /// <summary>Anyone with surgeries.manage may create; otherwise the caller must be the lead.</summary>
     private async Task EnsureCanCreateAsync(Guid callerId, Guid leadSurgeonId, CancellationToken ct)
     {
@@ -570,6 +647,229 @@ public class SurgeryService(
                 .Where(v => !string.IsNullOrWhiteSpace(v))
                 .Select(v => v.Trim())
                 .ToArray();
+
+
+    public async Task<IReadOnlyList<ParticipationRequestDto>> ListRequestsAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CancellationToken ct = default
+    )
+    {
+        Surgery surgery = await LoadForWriteAsync(callerId, surgeryId, ct);
+
+        return await unitOfWork
+            .Repository<SurgeryParticipationRequest>()
+            .Query()
+            .AsNoTracking()
+            .Where(r => r.SurgeryId == surgery.Id)
+            .OrderBy(r => r.CreatedAt)
+            .Select(r => new ParticipationRequestDto(
+                r.Id,
+                r.SurgeryId,
+                r.TraineeId,
+                r.Trainee.FirstName + " " + r.Trainee.LastName,
+                r.RequestedSurgicalRoleId,
+                r.RequestedSurgicalRole.Name,
+                r.Status.ToString(),
+                r.ApplicantNotes,
+                r.RejectionReason,
+                r.CreatedAt,
+                r.ReviewedAt
+            ))
+            .ToListAsync(ct);
+    }
+
+    public async Task<ParticipationRequestDto> CreateRequestAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CreateParticipationRequestDto dto,
+        CancellationToken ct = default
+    )
+    {
+        Surgery surgery =
+            await unitOfWork
+                .Repository<Surgery>()
+                .Query()
+                .FirstOrDefaultAsync(s => s.Id == surgeryId && !s.IsDeleted, ct)
+            ?? throw new NotFoundException("Surgery not found.");
+
+        if (surgery.Status != SurgeryStatus.Scheduled)
+            throw new ConflictException("Only a scheduled surgery takes participation requests.");
+
+        if (surgery.OpenSlotsCount <= 0)
+            throw new ConflictException("This surgery has no open slots left.");
+
+        if (surgery.LeadSurgeonId == callerId)
+            throw new BadRequestException("The lead surgeon cannot request a slot on their own surgery.");
+
+        bool alreadyOnTeam = await unitOfWork
+            .Repository<SurgeryTeamMember>()
+            .Query()
+            .AnyAsync(
+                m =>
+                    m.SurgeryId == surgery.Id
+                    && m.DoctorId == callerId
+                    && m.ParticipationStatus != ParticipationStatus.Declined,
+                ct
+            );
+        if (alreadyOnTeam)
+            throw new ConflictException("You are already on this surgery's team.");
+
+        bool pendingExists = await unitOfWork
+            .Repository<SurgeryParticipationRequest>()
+            .Query()
+            .AnyAsync(
+                r =>
+                    r.SurgeryId == surgery.Id
+                    && r.TraineeId == callerId
+                    && r.Status == ParticipationRequestStatus.Pending,
+                ct
+            );
+        if (pendingExists)
+            throw new ConflictException("You already have a pending request for this surgery.");
+
+        bool roleExists = await unitOfWork
+            .Repository<SurgicalRole>()
+            .Query()
+            .AnyAsync(r => r.Id == dto.SurgicalRoleId, ct);
+        if (!roleExists)
+            throw new BadRequestException("The requested surgical role does not exist.");
+
+        var request = new SurgeryParticipationRequest
+        {
+            Id = Guid.NewGuid(),
+            SurgeryId = surgery.Id,
+            TraineeId = callerId,
+            ConsultantId = surgery.LeadSurgeonId,
+            RequestedSurgicalRoleId = dto.SurgicalRoleId,
+            Status = ParticipationRequestStatus.Pending,
+            ApplicantNotes = dto.ApplicantNotes,
+        };
+
+        await unitOfWork.Repository<SurgeryParticipationRequest>().AddAsync(request);
+        await unitOfWork.CompleteAsync();
+
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Insert,
+                nameof(SurgeryParticipationRequest),
+                request.Id.ToString(),
+                NewValues: new { request.SurgeryId, request.TraineeId, request.RequestedSurgicalRoleId },
+                ActorUserId: callerId
+            ),
+            ct
+        );
+
+        return await LoadRequestAsync(surgery.Id, request.Id, ct);
+    }
+
+    public async Task<ParticipationRequestDto> DecideRequestAsync(
+        Guid callerId,
+        Guid surgeryId,
+        Guid requestId,
+        DecideParticipationRequestDto dto,
+        CancellationToken ct = default
+    )
+    {
+        Surgery surgery = await LoadForWriteAsync(callerId, surgeryId, ct);
+
+        SurgeryParticipationRequest request =
+            await unitOfWork
+                .Repository<SurgeryParticipationRequest>()
+                .Query()
+                .FirstOrDefaultAsync(r => r.Id == requestId && r.SurgeryId == surgery.Id, ct)
+            ?? throw new NotFoundException("Participation request not found.");
+
+        if (request.Status != ParticipationRequestStatus.Pending)
+            throw new ConflictException("That request has already been decided.");
+
+        if (!dto.Approve && string.IsNullOrWhiteSpace(dto.RejectionReason))
+            throw new BadRequestException("A rejection needs a reason.");
+
+        if (dto.Approve)
+        {
+            if (surgery.ApprovedTeamCount >= surgery.TotalSlots)
+                throw new ConflictException("This surgery has no open slots left.");
+
+            request.Status = ParticipationRequestStatus.Approved;
+            request.ReviewedAt = DateTimeOffset.UtcNow;
+            surgery.ApprovedTeamCount += 1;
+
+            await unitOfWork
+                .Repository<SurgeryTeamMember>()
+                .AddAsync(
+                    new SurgeryTeamMember
+                    {
+                        Id = Guid.NewGuid(),
+                        SurgeryId = surgery.Id,
+                        DoctorId = request.TraineeId,
+                        SurgicalRoleId = request.RequestedSurgicalRoleId,
+                        ParticipationStatus = ParticipationStatus.Approved,
+                        Notes = request.ApplicantNotes,
+                        JoinedAt = DateTimeOffset.UtcNow,
+                    }
+                );
+
+            unitOfWork.Repository<Surgery>().Update(surgery);
+        }
+        else
+        {
+            request.Status = ParticipationRequestStatus.Rejected;
+            request.RejectionReason = dto.RejectionReason;
+            request.ReviewedAt = DateTimeOffset.UtcNow;
+        }
+
+        unitOfWork.Repository<SurgeryParticipationRequest>().Update(request);
+        await unitOfWork.CompleteAsync();
+
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                dto.Approve ? AuditAction.Approve : AuditAction.Reject,
+                nameof(SurgeryParticipationRequest),
+                request.Id.ToString(),
+                NewValues: new
+                {
+                    request.SurgeryId,
+                    request.TraineeId,
+                    Status = request.Status.ToString(),
+                    request.RejectionReason,
+                },
+                ActorUserId: callerId
+            ),
+            ct
+        );
+
+        return await LoadRequestAsync(surgery.Id, request.Id, ct);
+    }
+
+    private async Task<ParticipationRequestDto> LoadRequestAsync(
+        Guid surgeryId,
+        Guid requestId,
+        CancellationToken ct
+    )
+    {
+        ParticipationRequestDto? request = await unitOfWork
+            .Repository<SurgeryParticipationRequest>()
+            .Query()
+            .AsNoTracking()
+            .Where(r => r.SurgeryId == surgeryId && r.Id == requestId)
+            .Select(r => new ParticipationRequestDto(
+                r.Id,
+                r.SurgeryId,
+                r.TraineeId,
+                r.Trainee.FirstName + " " + r.Trainee.LastName,
+                r.RequestedSurgicalRoleId,
+                r.RequestedSurgicalRole.Name,
+                r.Status.ToString(),
+                r.ApplicantNotes,
+                r.RejectionReason,
+                r.CreatedAt,
+                r.ReviewedAt
+            ))
+            .FirstOrDefaultAsync(ct);
+
+        return request ?? throw new NotFoundException("Participation request not found.");
+    }
 
     public async Task<PagedResult<SurgerySummaryDto>> OpenSlotsAsync(
         Guid callerId,

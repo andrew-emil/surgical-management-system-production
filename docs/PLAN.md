@@ -988,3 +988,27 @@ Request sequence run against the local API and PostgreSQL, in this order:
 - `DELETE`: 204, then `GET` on the same id: 404, and the list drops to the remaining surgery.
 - anonymous `GET /api/surgeries`: 401. Unknown id: 404 "Surgery not found."
 - the audit trail shows `Insert`, `Update` and `Delete` rows against `Surgery`.
+
+### Rows 3-4 delivered: outcome, participation requests, team
+
+Endpoints live: `POST /api/surgeries/{id}/outcome`, `GET|POST /api/surgeries/{id}/participation-requests`,
+`PATCH /api/surgeries/{id}/participation-requests/{requestId}`.
+
+Request sequence, run in this order against the local API and PostgreSQL:
+
+- outcome: 200, the surgery comes back `Completed` with the outcome object (95 minutes, Success,
+  Discharged, complications, case notes, `recordedByName` "Andrew Emil").
+- a second outcome on the same surgery: 409 "This surgery already has an outcome."
+- editing a completed surgery: 409 "A completed surgery cannot be edited."
+- a trainee account (registered, approved, signed in with its own token) requests a slot on a
+  two-slot surgery: 201, `Pending`, with the trainee's name and the requested role's name.
+- the same trainee asks again: 409 "You already have a pending request for this surgery."
+- the lead lists the requests: one `Pending` row with the trainee's name.
+- the trainee tries to approve their own request: 403 "Only the lead surgeon or an administrator can
+  change this surgery." - the authorization failure, proven with a second real account rather than
+  asserted.
+- the lead approves: 200 `Approved`, and the surgery reads `approvedTeamCount: 1`,
+  `openSlotsCount: 1` (the generated column followed the counter) with the trainee on the team.
+- a request on a second surgery, rejected with no reason: 400 "A rejection needs a reason." With a
+  reason: 200 `Rejected` and the reason stored.
+- the audit trail carries `Insert`, `Approve`, `Insert`, `Reject` for `SurgeryParticipationRequest`.

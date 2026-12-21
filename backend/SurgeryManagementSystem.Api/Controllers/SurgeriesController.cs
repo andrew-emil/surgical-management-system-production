@@ -61,6 +61,56 @@ public class SurgeriesController(ISurgeryService surgeryService) : ControllerBas
         return NoContent();
     }
 
+    [HttpPost("{surgeryId:guid}/outcome")]
+    public async Task<ActionResult<SurgeryDetailDto>> RecordOutcome(
+        Guid surgeryId,
+        [FromBody] RecordOutcomeDto dto,
+        CancellationToken ct = default
+    ) => Ok(await surgeryService.RecordOutcomeAsync(GetCurrentUserId(), surgeryId, dto, ct));
+
+    [HttpGet("{surgeryId:guid}/participation-requests")]
+    public async Task<ActionResult<IReadOnlyList<ParticipationRequestDto>>> ListRequests(
+        Guid surgeryId,
+        CancellationToken ct = default
+    ) => Ok(await surgeryService.ListRequestsAsync(GetCurrentUserId(), surgeryId, ct));
+
+    [HttpPost("{surgeryId:guid}/participation-requests")]
+    public async Task<ActionResult<ParticipationRequestDto>> CreateRequest(
+        Guid surgeryId,
+        [FromBody] CreateParticipationRequestDto dto,
+        CancellationToken ct = default
+    )
+    {
+        ParticipationRequestDto created = await surgeryService.CreateRequestAsync(
+            GetCurrentUserId(),
+            surgeryId,
+            dto,
+            ct
+        );
+        return CreatedAtAction(
+            nameof(ListRequests),
+            new { surgeryId },
+            created
+        );
+    }
+
+    [HttpPatch("{surgeryId:guid}/participation-requests/{requestId:guid}")]
+    public async Task<ActionResult<ParticipationRequestDto>> DecideRequest(
+        Guid surgeryId,
+        Guid requestId,
+        [FromBody] DecideParticipationRequestDto dto,
+        CancellationToken ct = default
+    ) =>
+        Ok(
+            await surgeryService.DecideRequestAsync(
+                GetCurrentUserId(),
+                surgeryId,
+                requestId,
+                dto,
+                ct
+            )
+        );
+
     [HttpGet("open-slots")]
     public async Task<ActionResult<PagedResult<SurgerySummaryDto>>> OpenSlots(
         [FromQuery] int page = 1,

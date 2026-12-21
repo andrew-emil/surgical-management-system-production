@@ -174,3 +174,43 @@ public record UpdateSurgeryDto
     /// <summary>Required: a stale value is a 409, never a silent last-write-wins.</summary>
     public uint RowVersion { get; init; }
 }
+
+/// <summary>POST /api/surgeries/{id}/outcome. Completes the surgery in the same transaction.</summary>
+public record RecordOutcomeDto
+{
+    public int SurgicalTimeMinutes { get; init; }
+    public string Outcome { get; init; } = string.Empty;
+    public string DischargeStatus { get; init; } = string.Empty;
+    public DateTimeOffset? DischargedAt { get; init; }
+    public IReadOnlyList<string>? Complications { get; init; }
+    public string? ComplicationNotes { get; init; }
+    public string? CaseNotes { get; init; }
+}
+
+public record ParticipationRequestDto(
+    Guid Id,
+    Guid SurgeryId,
+    Guid TraineeId,
+    string TraineeName,
+    int RequestedSurgicalRoleId,
+    string RequestedSurgicalRoleName,
+    string Status,
+    string? ApplicantNotes,
+    string? RejectionReason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ReviewedAt
+);
+
+/// <summary>POST /api/surgeries/{id}/participation-requests, from the trainee.</summary>
+public record CreateParticipationRequestDto
+{
+    public int SurgicalRoleId { get; init; }
+    public string? ApplicantNotes { get; init; }
+}
+
+/// <summary>PATCH /api/surgeries/{id}/participation-requests/{requestId}, from the lead.</summary>
+public record DecideParticipationRequestDto
+{
+    public bool Approve { get; init; }
+    public string? RejectionReason { get; init; }
+}

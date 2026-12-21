@@ -39,6 +39,34 @@ public interface ISurgeryService
 
     Task DeleteAsync(Guid callerId, Guid surgeryId, CancellationToken ct = default);
 
+    Task<SurgeryDetailDto> RecordOutcomeAsync(
+        Guid callerId,
+        Guid surgeryId,
+        RecordOutcomeDto dto,
+        CancellationToken ct = default
+    );
+
+    Task<IReadOnlyList<ParticipationRequestDto>> ListRequestsAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CancellationToken ct = default
+    );
+
+    Task<ParticipationRequestDto> CreateRequestAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CreateParticipationRequestDto dto,
+        CancellationToken ct = default
+    );
+
+    Task<ParticipationRequestDto> DecideRequestAsync(
+        Guid callerId,
+        Guid surgeryId,
+        Guid requestId,
+        DecideParticipationRequestDto dto,
+        CancellationToken ct = default
+    );
+
     Task<PagedResult<SurgerySummaryDto>> OpenSlotsAsync(
         Guid callerId,
         int page,
