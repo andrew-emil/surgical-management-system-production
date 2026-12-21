@@ -13,6 +13,10 @@ public class AccountLockoutSettings(IConfiguration configuration)
     /// <summary>Consecutive wrong passwords before the account is locked.</summary>
     public int MaxFailedAttempts => GetInt(nameof(MaxFailedAttempts), 5);
 
-    /// <summary>How long the account stays locked once the threshold is reached.</summary>
-    public int LockoutMinutes => GetInt(nameof(LockoutMinutes), 15);
+    /// <summary>
+    /// How long the account stays locked once the threshold is reached. An hour by default: it is
+    /// long enough to make guessing pointless and short enough that a locked doctor is not stuck
+    /// until someone intervenes.
+    /// </summary>
+    public int LockoutMinutes => GetInt(nameof(LockoutMinutes), 60);
 }

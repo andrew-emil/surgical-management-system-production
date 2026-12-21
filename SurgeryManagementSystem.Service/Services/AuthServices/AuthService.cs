@@ -339,6 +339,10 @@ public class AuthService(
         extUser.PasswordHash = hashedPassword;
         extUser.UpdatedAt = utcNow;
         extUser.TokenVersion++; // invalidates every issued access token
+        // A password reset is proof of mailbox ownership, so it also clears a lockout: otherwise a
+        // user locked out by an attacker (or by their own typos) has no way back in for an hour.
+        extUser.LockoutEndAt = null;
+        extUser.FailedLoginAttempts = 0;
         userSecurityToken.ConsumedAt = utcNow;
 
         var activeRefreshTokens = await unitOfWork
@@ -367,6 +371,12 @@ public class AuthService(
         try
         {
             user = await ValidateUserAccountByEmail(email);
+
+            // Guessing a 6-digit code is the same attack as guessing a password, so the account
+            // lockout applies here too. Same generic answer either way.
+            if (user.LockoutEndAt is not null && user.LockoutEndAt > DateTimeOffset.UtcNow)
+                throw new UnauthorizedException("Invalid or expired verification code");
+
             userSecurityToken = await GetLatestActiveSecurityTokenAsync(
                 user.Id,
                 SecurityTokenPurpose.TwoFactorOtp
@@ -378,14 +388,16 @@ public class AuthService(
             throw new UnauthorizedException("Invalid or expired verification code");
         }
 
+        var utcNow = DateTimeOffset.UtcNow;
+
         if (!CryptoHelper.FixedTimeEquals(userSecurityToken.TokenHash, CryptoHelper.Sha256(otp)))
         {
             userSecurityToken.AttemptCount++;
+            RegisterFailedAttempt(user, utcNow); // counts toward the account lockout too
             await unitOfWork.CompleteAsync();
-            throw new UnauthorizedException("Invalid security token");
+            throw new UnauthorizedException("Invalid or expired verification code");
         }
 
-        var utcNow = DateTimeOffset.UtcNow;
         userSecurityToken.ConsumedAt = utcNow;
         user.LockoutEndAt = null;
         user.FailedLoginAttempts = 0;
