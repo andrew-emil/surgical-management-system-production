@@ -481,11 +481,21 @@ do not move, and are listed so the next reader does not have to check again.
 | `CreateAffiliation` | `/admin/create-affiliation` | `POST /affiliation` | `POST /api/affiliations` |
 | `EditAffiliation` | `/admin/affiliations/edit` | `GET affiliation/{id}`, `PATCH affiliation/{id}` | `GET /api/affiliations/{id}`, `PUT /api/affiliations/{id}` |
 | `MyAccount` | `/account` | `GET /api/users` for the profile | stays: `GET /api/auth/me` has no phone, department or affiliation, which this screen shows (see below) |
-| `AddRole`, `EditRole` | `/admin/roles/add-role`, `/admin/roles/edit` | `GET /roles`, `GET /roles/permissions`, `GET /procedure-types` | unchanged for roles (already live), the procedure-type list now answers |
+| `AddRole` | `/admin/roles/add-role` | `GET /roles`, `GET /roles/permissions`, `GET /procedure-types` | unchanged for roles (already live), the procedure-type list now answers |
+| `EditRole` | `/admin/roles/edit` | `GET /roles/get-role/{id}`, `PUT /roles`, id only ever arrived as a prop | `GET /api/roles/{id}`, `PUT /api/roles/{id}`, id read from `?id=` |
 | `PendingUsers` | `/admin/pending-users` | `GET /users/pending`, approve, reject | unchanged, already live since phase 3 |
 
 Checked and not on the list because they already call live endpoints: `AddDepartments`,
-`EditDepartment`, `RolesPage`, `AddProcedureType`, `EditProcedureType`, `SurgicalRoles` pages.
+`EditDepartment`, `AddProcedureType`, `EditProcedureType`, `SurgicalRoles` pages.
+
+Correction to this table: `EditRole` and `RolesPage` were both ticked as "already live" and neither
+was. `RolesPage` called the right URL and read the wrong shape (`data.data` off a bare array), so it
+drew nothing; `EditRole` was worse, and its check missed both of these: it asked for
+`/roles/get-role/{id}` (never existed), it saved with `PUT /roles` (the live route is
+`PUT /api/roles/{id}`), and it read its id from a prop the router never passes because it mounts the
+component as `Record<string, never>`. The check looked at the URLs in the file and stopped there; it
+never opened the screen with an id. A screen is not live until it has been opened with real data and
+its save has been round-tripped, which is what the row above now records.
 
 Done when: each screen loads its data, performs its action, and its network log shows only `/api/...`
 paths, against a running API. Verified in the browser screen by screen, with the request path for the
@@ -725,3 +735,13 @@ always renders its "no role selected" state, and when it does have an id it call
 `/roles/get-role/{id}`, which does not exist (`GET /api/roles/{id}` does). The list's Edit button now
 navigates to `/admin/roles/edit?id=<id>`, which is a correct URL but not yet a working edit until the
 router reads that id and hands it to the component.
+
+### Role edit screen, opened with an id and round-tripped
+
+`/admin/roles/edit?id=3` now loads: the id comes from the query, the role comes from
+`GET /api/roles/3` (200), the name field reads "Senior Resident", the parent reads "Consultant" and
+the permission list renders. Saving issues `PUT /api/roles/3` (200) and the screen reports "Saved.
+Senior Resident is up to date." The training requirements map from the live `trainingRequirements`
+shape, and the save body uses the API's own field names (`updateParentRole`, `parentRoleId`,
+`permissionIds`, `procedureRequirements[].supervisionCategory`). Screenshot
+`docs/screens/phase5/rewire/role-edit.png`.

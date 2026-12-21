@@ -25,6 +25,7 @@ import {
 	FormTextField,
 	FormTitle,
 } from "./../../components/StyledComponents";
+import { useSearchParams } from "react-router-dom";
 import { getApiMessage } from "../../types/errors";
 
 interface PermissionRow {
@@ -44,12 +45,18 @@ interface RoleRow {
 	name?: string;
 }
 
+/** GET /api/roles/{id} answers RoleResponseDto. */
 interface RoleDetailResponse {
 	name?: string;
+	description?: string | null;
+	hierarchyLevel?: number;
 	parent?: { id?: number } | null;
 	permissions?: PermissionRow[];
-	requirements?: Array<{
-		procedure?: { id?: number; category?: string };
+	trainingRequirements?: Array<{
+		id?: number;
+		procedureTypeId?: number;
+		procedureName?: string;
+		supervisionCategory?: string;
 		requiredCount?: number;
 	}>;
 }
@@ -65,7 +72,10 @@ interface EditRoleProps {
 	roleId?: string | number | null;
 }
 
-const EditRole = ({ roleId }: EditRoleProps = {}) => {
+const EditRole = ({ roleId: roleIdProp }: EditRoleProps = {}) => {
+	// The router mounts this page bare, so the id has to come from the query the list navigates to.
+	const [searchParams] = useSearchParams();
+	const roleId = roleIdProp ?? searchParams.get("id");
 	const [message, setMessage] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -93,10 +103,11 @@ const EditRole = ({ roleId }: EditRoleProps = {}) => {
 			try {
 				const [roleResponse, permissionsResponse, typesResponse, rolesResponse] =
 					await Promise.all([
-						axiosClient.get<RoleDetailResponse>(`/roles/get-role/${roleId}`),
+						// GET /api/roles/{id} is the live surface; /roles/get-role/{id} never existed.
+						axiosClient.get<RoleDetailResponse>(`/roles/${roleId}`),
 						axiosClient.get<PermissionRow[]>("/roles/permissions"),
 						axiosClient.get<ProcedureTypeRow[]>("/procedure-types"),
-						axiosClient.get<{ data?: RoleRow[] }>("/roles"),
+						axiosClient.get<RoleRow[] | { data?: RoleRow[] }>("/roles"),
 					]);
 
 				if (!active) return;
@@ -106,17 +117,19 @@ const EditRole = ({ roleId }: EditRoleProps = {}) => {
 				setSelectedPermissions(
 					(roleResponse.data.permissions ?? []).map((permission) => permission.id)
 				);
+				// RoleResponseDto carries trainingRequirements, not requirements.
 				setProcedureRequirements(
-					(roleResponse.data.requirements ?? []).map((requirement) => ({
-						procedureTypeId: requirement.procedure?.id ?? "",
+					(roleResponse.data.trainingRequirements ?? []).map((requirement) => ({
+						procedureTypeId: requirement.procedureTypeId ?? "",
 						requiredCount: requirement.requiredCount ?? 1,
-						category: requirement.procedure?.category ?? "",
+						category: requirement.supervisionCategory ?? "",
 					}))
 				);
 
-				setPermissions(permissionsResponse.data);
-				setProcedureTypes(typesResponse.data);
-				setRoles(rolesResponse.data.data ?? []);
+				setPermissions(Array.isArray(permissionsResponse.data) ? permissionsResponse.data : []);
+				setProcedureTypes(Array.isArray(typesResponse.data) ? typesResponse.data : []);
+				const roleList = rolesResponse.data;
+				setRoles(Array.isArray(roleList) ? roleList : (roleList.data ?? []));
 			} catch (caught) {
 				if (active)
 					setError(getApiMessage(caught, "The role could not be loaded."));
@@ -171,19 +184,21 @@ const EditRole = ({ roleId }: EditRoleProps = {}) => {
 		setMessage(null);
 
 		try {
-			const { data } = await axiosClient.put<{ message?: string }>(`/roles`, {
-				id: Number(roleId),
+			// PUT /api/roles/{id} with UpdateRoleDto: name, parent, permission ids and the
+			// procedure requirements under the names the API actually binds.
+			const { data } = await axiosClient.put<{ name?: string }>(`/roles/${roleId}`, {
 				name,
-				parentId: Number(parentId),
-				permissions: selectedPermissions,
+				updateParentRole: parentId !== "",
+				parentRoleId: parentId === "" ? null : Number(parentId),
+				permissionIds: selectedPermissions,
 				procedureRequirements: procedureRequirements.map((requirement) => ({
 					procedureTypeId: Number(requirement.procedureTypeId),
 					requiredCount: Number(requirement.requiredCount),
-					category: requirement.category,
+					supervisionCategory: requirement.category,
 				})),
 			});
 
-			setMessage(data.message ?? "Role updated");
+			setMessage(`Saved. ${data?.name ?? name} is up to date.`);
 		} catch (caught) {
 			setError(getApiMessage(caught, "The role could not be updated."));
 		} finally {
