@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+using SurgeryManagementSystem.Api.Dev;
 using SurgeryManagementSystem.Api.Middlewares;
 using SurgeryManagementSystem.Api.RealTime;
 using SurgeryManagementSystem.Api.Security;
@@ -48,6 +49,9 @@ public static class Program
         builder.Services.AddSingleton<CorsSettings>();
         builder.Services.AddSingleton<RateLimitingSettings>();
         builder.Services.AddSingleton<AuthCookieSettings>();
+        builder.Services.AddSingleton<DevSettings>();
+        // Always registered: a no-op singleton unless Dev:ExposeOtp is on in Development.
+        builder.Services.AddSingleton<IDevOtpSink, DevOtpSink>();
 
         builder.Services.AddDbContext<AppDbContext>(options =>
             options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"), b =>
@@ -233,6 +237,33 @@ public static class Program
 
         app.MapControllers();
         app.MapHub<NotificationHub>("/hubs/notifications");
+
+        // Development-only OTP sink. Only the SHA-256 hash of a one-time code is stored, so a
+        // developer or an end-to-end test cannot read the code that was just emailed. The route is
+        // not mapped at all outside Development, and only when Dev:ExposeOtp is explicitly on:
+        // two independent gates, so no production settings file can expose it by itself.
+        if (app.Environment.IsDevelopment())
+        {
+            var devOtp = app.Services.GetRequiredService<IDevOtpSink>();
+            if (devOtp.IsEnabled)
+            {
+                app.MapGet(
+                        "/api/dev/otp",
+                        (string email, IDevOtpSink sink) =>
+                            sink.GetLatest(email) is { } entry
+                                ? Results.Ok(
+                                    new
+                                    {
+                                        email = entry.Email,
+                                        code = entry.Code,
+                                        issuedAt = entry.IssuedAt,
+                                    }
+                                )
+                                : Results.NotFound(new { message = "No code issued for that address" })
+                    )
+                    .AllowAnonymous();
+            }
+        }
 
         app.Run();
     }

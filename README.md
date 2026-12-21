@@ -81,6 +81,33 @@ On first start the API seeds the permission catalogue, the role hierarchy, affil
 - Rate limiting, CORS origins (`Cors:AllowedOrigins`), and cookie flags (`AuthCookie`) are configuration, not code.
 - The API never returns a stack trace or an internal message on a 500.
 
+## Development OTP sink (never in production)
+
+Sign-in is two steps: password, then a six-digit code emailed to the address. Only the SHA-256
+hash of that code is stored, so the plain code cannot be read back from the database. To make the
+flow testable locally and in end-to-end tests, the API can keep the last issued code **in process
+memory** and hand it out on a development-only endpoint:
+
+```
+GET /api/dev/otp?email=someone@example.com
+-> { "email": "someone@example.com", "code": "022117", "issuedAt": "2026-12-21T12:13:30+00:00" }
+-> 404 { "message": "No code issued for that address" } when nothing was issued
+```
+
+Two independent gates, and both have to be open:
+
+1. `ASPNETCORE_ENVIRONMENT=Development` (the endpoint is not mapped at all in any other
+   environment, and nothing is recorded in memory either).
+2. `Dev:ExposeOtp` is `true`. `appsettings.json` sets it to `false` for every environment;
+   `appsettings.Development.json` turns it on for local work.
+
+So a production deployment cannot expose it by copying a settings file: it would also have to run
+with the Development environment, which the compose file only does for the local stack. The sink
+is memory-only and per instance: nothing is written to disk or to the logs, it holds one code per
+address, and with more than one API container each instance only knows the codes it issued.
+
+To turn it off in the local stack, set `Dev__ExposeOtp=false` for the `api` service.
+
 ## Where things are written down
 
 - `docs/audit/` - the frontend audit that the rebuild works from (security, bugs, UI, deployment)

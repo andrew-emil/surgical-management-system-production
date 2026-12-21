@@ -3,6 +3,7 @@ using SurgeryManagementSystem.Core.Events;
 using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Service.Events;
 using SurgeryManagementSystem.Service.Events.Handlers;
+using SurgeryManagementSystem.Service.Services.AffiliationServices;
 using SurgeryManagementSystem.Service.Services.AuthServices;
 using SurgeryManagementSystem.Service.Services.DepartmentServices;
 using SurgeryManagementSystem.Service.Services.EmailService;
@@ -26,13 +27,17 @@ public static class ServiceDependencyInjection
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddSingleton<IEncryptionService, AesEncryptionService>();
         services.AddSingleton<ITokenService, TokenService>();
-        services.AddSingleton<IImageStore, CloudinaryImageStorage>(); // unkeyed default is not used
+        // Unkeyed default: local disk. It used to be Cloudinary, whose constructor throws when
+        // Cloudinary:CloudName is empty, which made every endpoint that resolves IImageStore
+        // (GET /api/users, for one) answer 500 on a setup without Cloudinary configured.
+        services.AddSingleton<IImageStore, LocalImageStorage>();
         services.AddKeyedSingleton<IImageStore, CloudinaryImageStorage>("cloud");
         services.AddKeyedSingleton<IImageStore, LocalImageStorage>("local");
         services.AddScoped<IPermissionProvider, PermissionProvider>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IDepartmentService, DepartmentService>();
+        services.AddScoped<IAffiliationService, AffiliationService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<ISurgicalEquipmentService, SurgicalEquipmentService>();
         services.AddScoped<INotificationService, NotificationService>();

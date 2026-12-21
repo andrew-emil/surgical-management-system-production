@@ -19,4 +19,7 @@ public interface IAuthService
     );
     Task<AuthResult> RefreshTokenAsync(string refreshToken, IPAddress ipAddress);
     Task LogoutAsync(string refreshToken, IPAddress ipAddress);
+
+    /// <summary>The signed-in user as the browser is allowed to see them.</summary>
+    Task<MeResponseDto> GetMeAsync(Guid userId, CancellationToken ct = default);
 }

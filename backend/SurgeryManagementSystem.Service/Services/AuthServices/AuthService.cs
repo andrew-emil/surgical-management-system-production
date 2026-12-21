@@ -20,7 +20,8 @@ public class AuthService(
     ITokenService tokenService,
     IPermissionProvider permissionProvider,
     IEventPublisher eventPublisher,
-    AccountLockoutSettings accountLockout
+    AccountLockoutSettings accountLockout,
+    IDevOtpSink devOtpSink
 ) : IAuthService
 {
     private const string InvalidCredentials = "Invalid credentials";
@@ -111,7 +112,7 @@ public class AuthService(
         user.FailedLoginAttempts = 0;
         user.LockoutEndAt = null;
         _userRepo.Update(user);
-        string otp = await GenerateOtpForUser(user.Id);
+        string otp = await GenerateOtpForUser(user);
 
         await eventPublisher.PublishAsync(
             new UserLoggedInEvent(user.Id, user.Email, user.FirstName, otp, OtpExpirationMinutes)
@@ -292,7 +293,7 @@ public class AuthService(
         };
 
         await _userRepo.AddAsync(newUser);
-        await GenerateOtpForUser(newUser.Id);
+        await GenerateOtpForUser(newUser);
 
         await eventPublisher.PublishAsync(
             new RoleNotificationRequestedEvent(
@@ -497,14 +498,46 @@ public class AuthService(
         user.LockoutEndAt = utcNow.AddMinutes(accountLockout.LockoutMinutes);
     }
 
-    private async Task<string> GenerateOtpForUser(Guid userId)
+    public async Task<MeResponseDto> GetMeAsync(Guid userId, CancellationToken ct = default)
+    {
+        User user =
+            await _userRepo.FindFirstAsync(u => u.Id == userId)
+            ?? throw new NotFoundException("User not found");
+
+        if (user.IsDeleted || user.AccountStatus != AccountStatus.Active)
+            throw new UnauthorizedException("User is not active");
+
+        if (user.RoleId is int roleId && user.Role is null)
+            user.Role = await unitOfWork.Repository<Role>().FindFirstAsync(r => r.Id == roleId);
+
+        var permissions = await permissionProvider.GetPermissionCodesAsync(user.RoleId, ct);
+
+        return new MeResponseDto(
+            user.Id,
+            user.FirstName,
+            user.LastName,
+            $"{user.FirstName} {user.LastName}".Trim(),
+            user.Email,
+            user.AvatarUrl,
+            user.AccountStatus.ToString(),
+            user.RoleId,
+            user.Role?.Name,
+            permissions
+        );
+    }
+
+    private async Task<string> GenerateOtpForUser(User user)
     {
         string otp = CryptoHelper.GenerateOtp();
         string hashedToken = CryptoHelper.Sha256(otp);
 
+        // Development only, and a no-op everywhere else: the code itself is never stored, so
+        // without this nobody can read the code that was just emailed. See IDevOtpSink.
+        devOtpSink.Record(user.Email, otp);
+
         UserSecurityToken userSecurityToken = new()
         {
-            UserId = userId,
+            UserId = user.Id,
             Purpose = SecurityTokenPurpose.TwoFactorOtp,
             TokenHash = hashedToken,
             ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(OtpExpirationMinutes),

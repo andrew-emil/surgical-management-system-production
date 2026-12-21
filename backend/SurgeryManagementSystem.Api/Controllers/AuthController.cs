@@ -1,4 +1,6 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Security.Claims;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,7 +16,6 @@ namespace SurgeryManagementSystem.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[EnableRateLimiting(Program.AuthRateLimitPolicy)]
 public class AuthController(IAuthService authService, AuthCookieSettings cookieSettings)
     : ControllerBase
 {
@@ -23,7 +24,28 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
 
     private IPAddress ClientIp => HttpContext.Connection.RemoteIpAddress ?? IPAddress.None;
 
+    /// <summary>
+    /// Who the caller is, from the access token. This is the only auth endpoint that needs a
+    /// token, and the only one that is not under the per-IP auth budget: it is a normal
+    /// authenticated read, covered by the global per-user limiter.
+    /// </summary>
+    [HttpGet("me"), Authorize]
+    public async Task<ActionResult<MeResponseDto>> Me(CancellationToken ct) =>
+        Ok(await authService.GetMeAsync(GetCurrentUserId(), ct));
+
+    private Guid GetCurrentUserId()
+    {
+        string? rawId =
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+        return Guid.TryParse(rawId, out Guid userId)
+            ? userId
+            : throw new UnauthorizedException("Unauthorized");
+    }
+
     [HttpPost("login"), AllowAnonymous]
+    [EnableRateLimiting(Program.AuthRateLimitPolicy)]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
         await authService.LoginAsync(dto.Email, dto.Password);
@@ -31,6 +53,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
     }
 
     [HttpPost("register"), AllowAnonymous]
+    [EnableRateLimiting(Program.AuthRateLimitPolicy)]
     public async Task<IActionResult> Register([FromBody] UserRegistrationDto userDto)
     {
         string userId = await authService.RegisterAsync(userDto);
@@ -39,6 +62,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
     }
 
     [HttpPost("reset-password"), AllowAnonymous]
+    [EnableRateLimiting(Program.AuthRateLimitPolicy)]
     public async Task<IActionResult> ResetPassword([FromBody] UserResetPasswordDto dto)
     {
         string userId = await authService.ResetPasswordAsync(dto);
@@ -46,6 +70,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
     }
 
     [HttpPatch("forget-password"), AllowAnonymous]
+    [EnableRateLimiting(Program.AuthRateLimitPolicy)]
     public async Task<IActionResult> ForgetPassword([FromBody] ForgetPasswordRequestDto dto)
     {
         await authService.ForgetPasswordAsync(dto.Email, ClientIp);
@@ -53,6 +78,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
     }
 
     [HttpPost("verify"), AllowAnonymous]
+    [EnableRateLimiting(Program.AuthRateLimitPolicy)]
     public async Task<IActionResult> VerifyOtpCode([FromBody] VerifyOtpRequestDto dto)
     {
         VerifyEmailResponseDto response = await authService.VerifyOtpAsync(
@@ -80,6 +106,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
     }
 
     [HttpPost("refresh"), AllowAnonymous]
+    [EnableRateLimiting(Program.AuthRateLimitPolicy)]
     public async Task<ActionResult<string>> Refresh()
     {
         if (
@@ -104,6 +131,7 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
     }
 
     [HttpPost("logout"), AllowAnonymous]
+    [EnableRateLimiting(Program.AuthRateLimitPolicy)]
     public async Task<IActionResult> Logout()
     {
         if (
