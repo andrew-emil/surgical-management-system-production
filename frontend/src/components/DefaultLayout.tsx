@@ -31,7 +31,15 @@ export default function DefaultLayout() {
 					    clear of it instead of running underneath its icons. */}
 					<Container
 						maxWidth={false}
-						sx={{ mt: 10, pb: 4, pl: { xs: 9, sm: 10 }, pr: { xs: 2, sm: 3 } }}>
+						sx={{
+							mt: 10,
+							pb: 4,
+							pl: {
+								xs: "calc(var(--rail-width, 65px) + 16px)",
+								sm: "calc(var(--rail-width, 65px) + 24px)",
+							},
+							pr: { xs: 2, sm: 3 },
+						}}>
 						{state === "loading" && <Loading />}
 						<PageTransition key={location.pathname}>
 							<Outlet />
