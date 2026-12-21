@@ -4,17 +4,13 @@ import {
 	Button,
 	Container,
 	IconButton,
-	List,
-	ListItem,
-	ListItemText,
-	Paper,
 	Skeleton,
-	Typography,
 } from "@mui/material";
 import { useState } from "react";
 import { useLoaderData, useNavigate, useNavigation } from "react-router";
 import { deleteSurgicalRole } from "../../services/apiSurgicalRole";
 import type { SurgicalRole } from "../../types/api";
+import { DataTable, PageHeader } from "../../components/layout";
 import FeedbackForm from "./../../components/FeedbackForm";
 
 const SurgicalRolePage = () => {
@@ -55,39 +51,37 @@ const SurgicalRolePage = () => {
 	};
 
 	const renderRolesList = () => (
-		<List>
-			{surgicalRoles.length > 0 ? (
-				surgicalRoles.map((role: SurgicalRole) => (
-					<ListItem
-						key={role.id}
-						divider
-						secondaryAction={
-							<>
-								<IconButton
-									edge="end"
-									onClick={() => handleEditRole(role)}
-									aria-label="edit"
-									disabled={!isIdle || deletingId !== null}>
-									<Edit color="primary" />
-								</IconButton>
-								<IconButton
-									edge="end"
-									onClick={() => handleDeleteRole(role.id)}
-									aria-label="delete"
-									disabled={!isIdle || deletingId !== null}>
-									<Delete color="error" />
-								</IconButton>
-							</>
-						}>
-						<ListItemText primary={role.name} />
-					</ListItem>
-				))
-			) : (
-				<Box p={2} textAlign="center">
-					<Typography>No Surgical Roles were found.</Typography>
-				</Box>
-			)}
-		</List>
+		<DataTable
+			columns={[
+				{ key: "name", header: "Name", render: (role: SurgicalRole) => role.name },
+				{
+					key: "actions",
+					header: "Actions",
+					align: "right",
+					render: (role: SurgicalRole) => (
+						<>
+							<IconButton
+								edge="end"
+								onClick={() => handleEditRole(role)}
+								aria-label={`Edit ${role.name}`}
+								disabled={!isIdle || deletingId !== null}>
+								<Edit color="primary" />
+							</IconButton>
+							<IconButton
+								edge="end"
+								onClick={() => handleDeleteRole(role.id)}
+								aria-label={`Delete ${role.name}`}
+								disabled={!isIdle || deletingId !== null}>
+								<Delete color="error" />
+							</IconButton>
+						</>
+					),
+				},
+			]}
+			rows={surgicalRoles}
+			getRowId={(role: SurgicalRole) => role.id}
+			emptyMessage="No surgical roles were found."
+		/>
 	);
 
 	if (isLoading) {
@@ -107,9 +101,7 @@ const SurgicalRolePage = () => {
 				mb={2}
 				mt={4}>
 				<FeedbackForm actionData={feedback} />
-				<Typography variant="h4" component="h1">
-					Surgical Role Management
-				</Typography>
+				<PageHeader title="Surgical roles" />
 				<Button
 					variant="contained"
 					color="primary"
@@ -119,7 +111,7 @@ const SurgicalRolePage = () => {
 				</Button>
 			</Box>
 
-			<Paper>{renderRolesList()}</Paper>
+			{renderRolesList()}
 		</Container>
 	);
 };

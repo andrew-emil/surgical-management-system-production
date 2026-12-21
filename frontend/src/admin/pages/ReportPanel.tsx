@@ -16,6 +16,7 @@ import DescriptionIcon from "@mui/icons-material/Description";
 import GridOnIcon from "@mui/icons-material/GridOn";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 
+import { PageHeader } from "../../components/layout";
 import axiosClient from "../../axiosClient";
 import { getApiMessage } from "../../types/errors";
 
@@ -117,6 +118,7 @@ const ReportsPanel = () => {
 
 	return (
 		<Container>
+			<PageHeader title="Reports" subtitle="Export the surgery record for a date range." />
 			<Box sx={{ mb: 2, display: "flex", gap: 2, justifyContent: "center" }}>
 				<TextField
 					label="Start Date"

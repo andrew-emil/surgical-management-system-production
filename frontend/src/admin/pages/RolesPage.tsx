@@ -17,6 +17,7 @@ import {
 import { Add, Delete, Edit } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 
+import { PageHeader } from "../../components/layout";
 import axiosClient from "../../axiosClient";
 import { getApiMessage } from "../../types/errors";
 
@@ -133,7 +134,7 @@ const RolesPage = ({ navigate: navigateProp, setSelectedRoleId }: RolesPageProps
 	return (
 		<Container maxWidth="lg">
 			<Box display="flex" justifyContent="space-between" mb={2} mt={4}>
-				<Typography variant="h4">Roles Management</Typography>
+				<PageHeader title="Roles" />
 				<Button
 					variant="contained"
 					color="primary"

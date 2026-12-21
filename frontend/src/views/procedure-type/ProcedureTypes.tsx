@@ -1,20 +1,12 @@
 import { Add, Delete, Edit } from "@mui/icons-material";
 import {
-	Box,
 	Button,
 	Container,
 	IconButton,
-	Paper,
-	Table,
-	TableBody,
-	TableCell,
-	TableContainer,
-	TableHead,
-	TableRow,
-	Typography
 } from "@mui/material";
 import { useState } from "react";
 import { useLoaderData, useNavigate, useNavigation } from "react-router";
+import { DataTable, PageHeader } from "../../components/layout";
 import FeedbackForm from "../../components/FeedbackForm";
 import TableLoading from "../../components/TableLoading";
 import { deleteProcedureType } from "../../services/apiProcedureType";
@@ -52,50 +44,49 @@ const ProcedureTypePage = () => {
 	return (
 		<Container maxWidth="lg">
 			<FeedbackForm actionData={feedback} />
-			<Box display="flex" justifyContent="space-between" mb={2} mt={4}>
-				<Typography variant="h4">Procedure Types</Typography>
-				<Button
-					variant="contained"
-					color="primary"
-					startIcon={<Add />}
-					onClick={handleAdd}
-					loading={loading}>
-					Add
-				</Button>
-			</Box>
+			<PageHeader
+				title="Procedure Types"
+				actions={
+					<Button
+						variant="contained"
+						color="primary"
+						startIcon={<Add />}
+						onClick={handleAdd}
+						loading={loading}>
+						Add
+					</Button>
+				}
+			/>
 
-			<TableContainer component={Paper}>
-				<Table>
-					<TableHead>
-						<TableRow>
-							<TableCell>Name</TableCell>
-							<TableCell>Category</TableCell>
-							<TableCell align="right">Actions</TableCell>
-						</TableRow>
-					</TableHead>
-					<TableBody>
-						{ProcedureTypeState.map((proc: ProcedureType) => (
-							<TableRow key={proc.id}>
-								<TableCell>{proc.name}</TableCell>
-								<TableCell>{String((proc as { category?: string }).category ?? "N/A")}</TableCell>
-
-								<TableCell align="right">
-									<IconButton
-										onClick={() => handleEdit(proc.id)}
-										disabled={loading}>
-										<Edit color="primary" />
-									</IconButton>
-									<IconButton
-										onClick={() => handleDelete(proc.id)}
-										disabled={loading}>
-										<Delete color="error" />
-									</IconButton>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</TableContainer>
+			<DataTable
+				columns={[
+					{ key: "name", header: "Name", render: (proc: ProcedureType) => proc.name },
+					{
+						key: "category",
+						header: "Category",
+						render: (proc: ProcedureType) =>
+							String((proc as { category?: string }).category ?? "N/A"),
+					},
+					{
+						key: "actions",
+						header: "Actions",
+						align: "right",
+						render: (proc: ProcedureType) => (
+							<>
+								<IconButton onClick={() => handleEdit(proc.id)} disabled={loading} aria-label="Edit">
+									<Edit color="primary" />
+								</IconButton>
+								<IconButton onClick={() => handleDelete(proc.id)} disabled={loading} aria-label="Delete">
+									<Delete color="error" />
+								</IconButton>
+							</>
+						),
+					},
+				]}
+				rows={ProcedureTypeState}
+				getRowId={(proc: ProcedureType) => proc.id}
+				emptyMessage="No procedure types yet."
+			/>
 		</Container>
 	);
 };

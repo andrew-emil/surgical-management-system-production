@@ -27,6 +27,7 @@ import {
 import { AccountCircle } from "@mui/icons-material";
 import CloseIcon from "@mui/icons-material/Close";
 
+import { PageHeader } from "../../components/layout";
 import axiosClient from "../../axiosClient";
 import { convertImage } from "../../utils/convertImage";
 import { getApiMessage } from "../../types/errors";
@@ -191,9 +192,7 @@ const UsersPage = () => {
 	return (
 		<Container>
 			<Paper sx={{ padding: 3, marginTop: 2 }}>
-				<Typography variant="h5" gutterBottom>
-					User Management
-				</Typography>
+				<PageHeader title="Users" subtitle="Accounts and their roles." />
 
 				<TableContainer>
 					<Table>

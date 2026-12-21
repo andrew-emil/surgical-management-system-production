@@ -22,6 +22,7 @@ import {
 	TextField,
 } from "@mui/material";
 
+import { PageHeader } from "../../components/layout";
 import axiosClient from "../../axiosClient";
 import { getApiMessage } from "../../types/errors";
 
@@ -132,6 +133,7 @@ const AuditTrailTable = () => {
 
 	return (
 		<Container>
+			<PageHeader title="Audit trail" subtitle="What changed, by whom, and from where." />
 			<Box>
 				<Stack
 					direction={{ xs: "column", sm: "row" }}

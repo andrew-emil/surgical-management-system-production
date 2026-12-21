@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import { useEffect, useState } from "react";
 
+import { PageHeader } from "../../components/layout";
 import axiosClient from "./../../axiosClient";
 import { FormButton, FormTextField } from "../../components/StyledComponents";
 import { getApiMessage } from "../../types/errors";
@@ -93,7 +94,7 @@ const PendingUsers = () => {
 	if (loading) {
 		return (
 			<Container sx={{ marginY: "1rem" }}>
-				<Typography variant="h5">Pending Users</Typography>
+				<PageHeader title="Pending users" subtitle="Registrations waiting for a decision." />
 				<Skeleton variant="rectangular" height={205} sx={{ marginY: "1rem" }} />
 				<Skeleton variant="rectangular" height={205} sx={{ marginY: "1rem" }} />
 				<Skeleton variant="rectangular" height={205} sx={{ marginY: "1rem" }} />
@@ -103,7 +104,7 @@ const PendingUsers = () => {
 
 	return (
 		<Container sx={{ marginY: "1rem" }}>
-			<Typography variant="h5">Pending Users</Typography>
+			<PageHeader title="Pending users" subtitle="Registrations waiting for a decision." />
 			{error && (
 				<Alert severity="error" sx={{ marginBottom: "1rem", marginTop: "1rem" }}>
 					<AlertTitle>Error</AlertTitle>

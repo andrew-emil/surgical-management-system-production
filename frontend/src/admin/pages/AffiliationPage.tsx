@@ -5,19 +5,12 @@ import {
 	DialogActions,
 	DialogContent,
 	DialogTitle,
-	Paper,
 	Skeleton,
-	Table,
-	TableBody,
-	TableCell,
-	TableContainer,
-	TableHead,
-	TableRow,
-	Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { DataTable, PageHeader } from "../../components/layout";
 import axiosClient from "./../../axiosClient";
 
 /** The affiliation shape the old Node API returned. No .NET CRUD equivalent yet. */
@@ -110,9 +103,7 @@ const AffiliationPage = ({
 
 	return (
 		<Container>
-			<Typography variant="h4" gutterBottom>
-				Affiliations
-			</Typography>
+			<PageHeader title="Affiliations" />
 			<div style={{ marginBottom: 16 }}>
 				<Button
 					variant="contained"
@@ -144,35 +135,22 @@ const AffiliationPage = ({
 				</Button>
 			</div>
 
-			<TableContainer component={Paper}>
-				<Table>
-					<TableHead>
-						<TableRow>
-							<TableCell>Name</TableCell>
-							<TableCell>City</TableCell>
-							<TableCell>Country</TableCell>
-							<TableCell>Address</TableCell>
-							<TableCell>Institution Type</TableCell>
-						</TableRow>
-					</TableHead>
-					<TableBody>
-						{affiliations.map((affiliation) => (
-							<TableRow
-								key={affiliation.id}
-								onClick={() => selectAffiliation(affiliation.id)}
-								selected={selectedAffiliationId === String(affiliation.id)}
-								hover
-								sx={{ cursor: "pointer" }}>
-								<TableCell>{affiliation.name}</TableCell>
-								<TableCell>{affiliation.city}</TableCell>
-								<TableCell>{affiliation.country}</TableCell>
-								<TableCell>{affiliation.address}</TableCell>
-								<TableCell>{affiliation.institution_type}</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</TableContainer>
+			<DataTable
+				columns={[
+					{ key: "name", header: "Name", render: (a: AffiliationRow) => a.name },
+					{ key: "city", header: "City", render: (a: AffiliationRow) => a.city },
+					{ key: "country", header: "Country", render: (a: AffiliationRow) => a.country },
+					{ key: "address", header: "Address", render: (a: AffiliationRow) => a.address },
+					{
+						key: "type",
+						header: "Institution type",
+						render: (a: AffiliationRow) => a.institution_type,
+					},
+				]}
+				rows={affiliations}
+				getRowId={(a: AffiliationRow) => a.id}
+				emptyMessage="No affiliations yet."
+			/>
 
 			<Dialog
 				open={openDeleteDialog}
