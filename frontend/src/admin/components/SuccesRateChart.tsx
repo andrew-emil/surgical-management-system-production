@@ -25,12 +25,6 @@ ChartJS.register(
 	Legend
 );
 
-/** The old Node API wrapped its payload: { success, data: [{ date, successRate }] }. */
-interface SuccessRateResponse {
-	success?: boolean;
-	data?: Array<{ date: string; successRate: number }>;
-}
-
 const SuccessRateChart = () => {
 	const [chartData, setChartData] = useState<ChartData<"line"> | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -40,18 +34,19 @@ const SuccessRateChart = () => {
 
 		const fetchChartData = async () => {
 			try {
-				const { data } = await axiosClient.get<SuccessRateResponse>(
-					"/admin/dashboard/success-rates"
-				);
+				// GET /api/dashboard/success-rates answers a flat list of monthly points.
+				const { data } = await axiosClient.get<
+					Array<{ date: string; totalOutcomes: number; successes: number; successRate: number }>
+				>("/dashboard/success-rates");
 
-				if (!active || !data.data) return;
+				if (!active || !Array.isArray(data) || data.length === 0) return;
 
 				setChartData({
-					labels: data.data.map((item) => item.date),
+					labels: data.map((item) => item.date),
 					datasets: [
 						{
 							label: "Success Rate (%)",
-							data: data.data.map((item) => item.successRate),
+							data: data.map((item) => Number(item.successRate) * 100),
 							fill: false,
 							borderColor: "rgb(75, 192, 192)",
 							tension: 0.1,
@@ -59,7 +54,7 @@ const SuccessRateChart = () => {
 					],
 				});
 			} catch {
-				// This dashboard endpoint does not exist in the .NET API yet; the card says so.
+				// No chart data: the card says so rather than drawing an empty axis.
 				if (active) setChartData(null);
 			} finally {
 				if (active) setLoading(false);

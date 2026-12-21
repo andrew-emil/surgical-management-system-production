@@ -22,14 +22,6 @@ ChartJS.register(
 	Legend
 );
 
-/** The old Node API's complication trend payload. No .NET equivalent yet. */
-interface ComplicationTrendResponse {
-	success?: boolean;
-	data?: {
-		timeSeries?: Array<{ date: string; complication: string; count: number }>;
-	};
-}
-
 const getRandomColor = () => {
 	const letters = "0123456789ABCDEF";
 	let color = "#";
@@ -48,12 +40,14 @@ const ComplicationChart = () => {
 
 		const fetchChartData = async () => {
 			try {
-				const { data } = await axiosClient.get<ComplicationTrendResponse>(
-					"/admin/dashboard/complication-trends"
-				);
+				// GET /api/dashboard/complication-trends answers a flat list of
+				// { date, complication, count } points.
+				const { data } = await axiosClient.get<
+					Array<{ date: string; complication: string; count: number }>
+				>("/dashboard/complication-trends");
 
-				const timeSeries = data.data?.timeSeries;
-				if (!active || !timeSeries) return;
+				const timeSeries = Array.isArray(data) ? data : [];
+				if (!active || timeSeries.length === 0) return;
 
 				const dates = [...new Set(timeSeries.map((item) => item.date))].sort();
 				const complicationTypes = [
@@ -73,7 +67,7 @@ const ComplicationChart = () => {
 
 				setChartData({ labels: dates, datasets });
 			} catch {
-				// The dashboard endpoint does not exist in the .NET API yet; the card says so.
+				// No chart data: the card says so rather than drawing an empty axis.
 				if (active) setChartData(null);
 			} finally {
 				if (active) setLoading(false);
