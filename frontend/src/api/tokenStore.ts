@@ -24,3 +24,15 @@ export function subscribeToAccessToken(listener: TokenListener): () => void {
 		listeners.delete(listener);
 	};
 }
+
+/**
+ * Whether this browser holds a session at all. The refresh token is HttpOnly and unreadable here,
+ * so the API also sets a marker cookie (no secret, just "1") next to it. Without this check the
+ * app would ask for a refresh on every cold load, including the first visit of a signed-out
+ * visitor, and each of those is a 401 in the console.
+ */
+export function hasSessionMarker(): boolean {
+	return document.cookie
+		.split(";")
+		.some((cookie) => cookie.trim().startsWith("sms_session="));
+}

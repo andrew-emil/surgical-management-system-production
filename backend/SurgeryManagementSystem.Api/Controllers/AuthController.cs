@@ -22,6 +22,17 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
     private const string RefreshCookie = "refreshToken";
     private const string CookiePath = "/api/auth";
 
+    /// <summary>
+    /// A marker that says "this browser has a session", not a credential: no token, no value
+    /// beyond "1". The refresh token itself stays HttpOnly and unreadable to JavaScript, so the
+    /// browser cannot tell whether a session exists; without this marker the app asks for a
+    /// refresh on every cold load, including the ones where nobody has ever signed in, and each
+    /// of those is a 401 in the console. Path is "/" because document.cookie only exposes cookies
+    /// whose path matches the page, and the app lives at "/" while the refresh cookie lives at
+    /// /api/auth.
+    /// </summary>
+    private const string SessionMarkerCookie = "sms_session";
+
     private IPAddress ClientIp => HttpContext.Connection.RemoteIpAddress ?? IPAddress.None;
 
     /// <summary>
@@ -146,11 +157,28 @@ public class AuthController(IAuthService authService, AuthCookieSettings cookieS
         return NoContent();
     }
 
-    private void SetRefreshCookie(string token, DateTimeOffset expires) =>
+    private void SetRefreshCookie(string token, DateTimeOffset expires)
+    {
         Response.Cookies.Append(RefreshCookie, token, BuildOptions(expires));
+        Response.Cookies.Append(SessionMarkerCookie, "1", BuildMarkerOptions(expires));
+    }
 
-    private void DeleteRefreshCookie() =>
+    private void DeleteRefreshCookie()
+    {
         Response.Cookies.Delete(RefreshCookie, BuildOptions(null));
+        Response.Cookies.Delete(SessionMarkerCookie, BuildMarkerOptions(null));
+    }
+
+    private CookieOptions BuildMarkerOptions(DateTimeOffset? expires) =>
+        new()
+        {
+            HttpOnly = false, // has to be readable by the app to decide whether to refresh
+            Secure = cookieSettings.Secure,
+            SameSite = cookieSettings.SameSiteMode,
+            Domain = cookieSettings.Domain,
+            Path = "/",
+            Expires = expires,
+        };
 
     private CookieOptions BuildOptions(DateTimeOffset? expires) =>
         new()

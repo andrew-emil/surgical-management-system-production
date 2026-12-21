@@ -1,6 +1,10 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 import { ApiError, toApiFailure } from "./types/errors";
-import { getAccessToken, setAccessToken } from "./api/tokenStore";
+import {
+	getAccessToken,
+	hasSessionMarker,
+	setAccessToken,
+} from "./api/tokenStore";
 
 declare module "axios" {
 	export interface AxiosRequestConfig {
@@ -60,6 +64,13 @@ let refreshInFlight: Promise<string | null> | null = null;
  * which revokes the whole token family and signs the user out.
  */
 export function refreshSession(): Promise<string | null> {
+	// No marker cookie means nobody has signed in from this browser: asking anyway would just be
+	// a guaranteed 401 on every cold load.
+	if (!hasSessionMarker()) {
+		setAccessToken(null);
+		return Promise.resolve(null);
+	}
+
 	if (!refreshInFlight) {
 		refreshInFlight = refreshClient
 			.post<string>("/auth/refresh")
