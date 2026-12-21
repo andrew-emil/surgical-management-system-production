@@ -2,6 +2,11 @@ import { createTheme, type Theme } from "@mui/material/styles";
 
 export type ThemeMode = "light" | "dark";
 
+/**
+ * The one place a colour is written down. The direction is a calm clinical surface: warm paper in
+ * light mode, deep ink in dark mode, and a single teal primary that carries every accent, so the
+ * product reads as one medical tool rather than a stack of default components.
+ */
 export interface ClinicalPaletteTokens {
 	canvas: string;
 	surface: string;
@@ -13,10 +18,12 @@ export interface ClinicalPaletteTokens {
 	borderSubtle: string;
 	borderDefault: string;
 	borderStrong: string;
-	/** Boundary for a control that sits on the primary colour (the app bar's search field). */
+	/** Boundary for a control that sits on the primary colour. */
 	onPrimaryBorder: string;
 	primary: string;
 	primaryHover: string;
+	/** A wash of the primary, for a selected row or a quiet accent block. */
+	primaryWash: string;
 	secondary: string;
 	success: string;
 	warning: string;
@@ -25,41 +32,43 @@ export interface ClinicalPaletteTokens {
 
 export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 	light: {
-		canvas: "#F6F8FB",
+		canvas: "#F5F7F5",
 		surface: "#FFFFFF",
 		surfaceElevated: "#FFFFFF",
-		surfaceMuted: "#EEF2F7",
-		textPrimary: "#0F172A",
-		textSecondary: "#475569",
-		textMuted: "#64748B",
-		borderSubtle: "#E2E8F0",
-		borderDefault: "#CBD5E1",
-		borderStrong: "#64748B",
+		surfaceMuted: "#EDF2F0",
+		textPrimary: "#0D1B19",
+		textSecondary: "#475955",
+		textMuted: "#6B7C78",
+		borderSubtle: "#E3EAE7",
+		borderDefault: "#CBD6D2",
+		borderStrong: "#6B7C78",
 		onPrimaryBorder: "#FFFFFF",
-		primary: "#2362A2",
-		primaryHover: "#1B4F85",
-		secondary: "#0D9488",
-		success: "#059669",
-		warning: "#D97706",
-		danger: "#E11D48",
+		primary: "#0E6E64",
+		primaryHover: "#0A544C",
+		primaryWash: "#E4F1EE",
+		secondary: "#3C5B86",
+		success: "#1E7F5C",
+		warning: "#B45309",
+		danger: "#B42318",
 	},
 	dark: {
-		canvas: "#0B111E",
-		surface: "#111A2C",
-		surfaceElevated: "#162238",
-		surfaceMuted: "#17233A",
-		textPrimary: "#F1F5F9",
-		textSecondary: "#94A3B8",
-		textMuted: "#64748B",
-		borderSubtle: "#1E2D47",
-		borderDefault: "#2A3D5E",
-		borderStrong: "#64748B",
-		onPrimaryBorder: "#64748B",
-		primary: "#4C8FD6",
-		primaryHover: "#63A0E2",
-		secondary: "#2DD4BF",
+		canvas: "#0A1211",
+		surface: "#101A19",
+		surfaceElevated: "#16221F",
+		surfaceMuted: "#16211F",
+		textPrimary: "#ECF3F1",
+		textSecondary: "#9DB0AD",
+		textMuted: "#7A8C89",
+		borderSubtle: "#1D2B28",
+		borderDefault: "#2A3A36",
+		borderStrong: "#6B7C78",
+		onPrimaryBorder: "#0A1211",
+		primary: "#57CDB6",
+		primaryHover: "#6FDCC7",
+		primaryWash: "#12312C",
+		secondary: "#93B4E6",
 		success: "#34D399",
-		warning: "#FBBF24",
+		warning: "#F5B544",
 		danger: "#FB7185",
 	},
 };
@@ -74,29 +83,38 @@ export const spacingScale = {
 	sm: 8,
 	md: 16,
 	lg: 24,
-	xl: 32,
-	xxl: 48,
+	xl: 40,
+	xxl: 64,
 } as const;
 
 export const radii = {
-	sm: 6,
-	md: 10,
-	lg: 14,
+	sm: 8,
+	md: 12,
+	lg: 18,
+	xl: 24,
 	pill: 999,
 } as const;
 
 export const elevation = {
 	flat: "none",
-	raised: "0 1px 2px rgba(15, 23, 42, 0.06)",
-	overlay: "0 12px 32px rgba(15, 23, 42, 0.16)",
+	raised: "0 1px 2px rgba(13, 27, 25, 0.05)",
+	/** The resting shadow of a card: a soft lift with no visible border. */
+	soft: "0 1px 2px rgba(13, 27, 25, 0.04), 0 12px 32px -20px rgba(13, 27, 25, 0.28)",
+	overlay: "0 18px 48px -24px rgba(13, 27, 25, 0.35)",
 } as const;
 
+/**
+ * Four sizes, no more: 32 / 20 / 16 / 13, plus a 12px uppercase label for table heads and
+ * overlines. Weight and colour carry the rest of the hierarchy, so nothing has to be invented
+ * per screen.
+ */
 export const typeScale = {
-	display: { fontSize: "2rem", fontWeight: 700, letterSpacing: "-0.025em" },
-	title: { fontSize: "1.375rem", fontWeight: 600, letterSpacing: "-0.015em" },
-	body: { fontSize: "0.9375rem", fontWeight: 400 },
-	label: { fontSize: "0.8125rem", fontWeight: 600, letterSpacing: "0.01em" },
-	caption: { fontSize: "0.75rem", fontWeight: 400 },
+	display: { fontSize: "2rem", fontWeight: 650, letterSpacing: "-0.03em", lineHeight: 1.15 },
+	title: { fontSize: "1.25rem", fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.3 },
+	subtitle: { fontSize: "1rem", fontWeight: 600, letterSpacing: "-0.01em", lineHeight: 1.4 },
+	body: { fontSize: "1rem", fontWeight: 400, lineHeight: 1.6 },
+	label: { fontSize: "0.75rem", fontWeight: 600, letterSpacing: "0.08em" },
+	caption: { fontSize: "0.8125rem", fontWeight: 400, lineHeight: 1.5 },
 } as const;
 
 /**
@@ -110,6 +128,7 @@ export const motionTokens = {
 	dialog: { enterMs: 150, exitMs: 120 },
 	stagger: { stepMs: 40, itemMs: 220, maxItems: 8 },
 	tableRow: { durationMs: 120 },
+	card: { durationMs: 180 },
 	counter: { durationMs: 600 },
 	feedback: { durationMs: 150 },
 	skeleton: { durationMs: 1200 },
@@ -120,6 +139,7 @@ export const reducedMotion = { durationMs: 0 } as const;
 export function createAppMuiTheme(mode: ThemeMode): Theme {
 	const tokens = clinicalPalette[mode];
 	const isDark = mode === "dark";
+	const onPrimary = isDark ? tokens.canvas : tokens.onPrimaryBorder;
 
 	return createTheme({
 		palette: {
@@ -128,30 +148,29 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 				main: tokens.primary,
 				dark: tokens.primaryHover,
 				// The dark palette's primary is a bright accent, so its label has to be the dark
-				// canvas: #F8FAFC on #4C8FD6 measures 3.23:1, #0B111E measures 5.58:1.
-				contrastText: isDark ? "#0B111E" : "#F8FAFC",
+				// canvas: #F8FAFC on #57CDB6 measures 1.9:1, the canvas measures 10.4:1.
+				contrastText: onPrimary,
 			},
 			secondary: {
 				main: tokens.secondary,
-				contrastText: isDark ? "#0B111E" : "#F8FAFC",
+				contrastText: onPrimary,
 			},
-			success: {
-				main: tokens.success,
-			},
-			warning: {
-				main: tokens.warning,
-			},
-			error: {
-				main: tokens.danger,
-			},
+			success: { main: tokens.success },
+			warning: { main: tokens.warning },
+			error: { main: tokens.danger },
 			text: {
 				primary: tokens.textPrimary,
 				secondary: tokens.textSecondary,
+				disabled: tokens.textMuted,
 			},
 			divider: tokens.borderSubtle,
 			background: {
 				default: tokens.canvas,
 				paper: tokens.surface,
+			},
+			action: {
+				hover: tokens.surfaceMuted,
+				selected: tokens.primaryWash,
 			},
 		},
 		shape: {
@@ -160,21 +179,22 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 		typography: {
 			fontFamily:
 				'"Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-			h1: {
-				fontWeight: 700,
-				letterSpacing: "-0.025em",
-			},
-			h2: {
-				fontWeight: 700,
-				letterSpacing: "-0.02em",
-			},
-			h3: {
-				fontWeight: 600,
-				letterSpacing: "-0.015em",
-			},
+			h1: typeScale.display,
+			h2: typeScale.display,
+			h3: typeScale.title,
+			h4: typeScale.title,
+			h5: typeScale.title,
+			h6: typeScale.subtitle,
+			subtitle1: typeScale.subtitle,
+			subtitle2: { ...typeScale.label, letterSpacing: "0.06em" },
+			body1: typeScale.body,
+			body2: typeScale.caption,
+			caption: typeScale.caption,
+			overline: { ...typeScale.label, textTransform: "uppercase" },
 			button: {
 				textTransform: "none",
 				fontWeight: 600,
+				letterSpacing: 0,
 			},
 		},
 		components: {
@@ -183,6 +203,7 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 					body: {
 						backgroundColor: tokens.canvas,
 						color: tokens.textPrimary,
+						WebkitFontSmoothing: "antialiased",
 					},
 				},
 			},
@@ -192,35 +213,82 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 						backgroundImage: "none",
 						borderColor: tokens.borderSubtle,
 					},
+					rounded: { borderRadius: radii.lg },
 				},
 			},
+			// A card is a surface, not a box: no border, a soft shadow, room to breathe.
 			MuiCard: {
 				styleOverrides: {
 					root: {
 						backgroundColor: tokens.surface,
-						border: `1px solid ${tokens.borderSubtle}`,
+						border: "none",
+						borderRadius: radii.lg,
 						boxShadow: isDark
-							? "0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -14px rgba(0, 0, 0, 0.55)"
-							: "0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(15, 23, 42, 0.08)",
+							? "0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 36px -24px rgba(0, 0, 0, 0.8)"
+							: elevation.soft,
+					},
+				},
+			},
+			MuiAppBar: {
+				styleOverrides: {
+					root: {
+						backgroundColor: tokens.surface,
+						color: tokens.textPrimary,
+						backgroundImage: "none",
+						borderBottom: `1px solid ${tokens.borderSubtle}`,
+					},
+				},
+			},
+			MuiDrawer: {
+				styleOverrides: {
+					paper: {
+						backgroundColor: tokens.surface,
+						borderRight: `1px solid ${tokens.borderSubtle}`,
+					},
+				},
+			},
+			MuiListItemButton: {
+				styleOverrides: {
+					root: {
+						borderRadius: radii.md,
+						marginInline: spacingScale.sm,
+						marginBlock: 2,
+						color: tokens.textSecondary,
+						transition: `background-color ${motionTokens.card.durationMs}ms ease, color ${motionTokens.card.durationMs}ms ease`,
+						"& .MuiListItemIcon-root": { color: "inherit", minWidth: 40 },
+						"&:hover": {
+							backgroundColor: tokens.surfaceMuted,
+							color: tokens.textPrimary,
+						},
+						"&.active, &[aria-current='page']": {
+							backgroundColor: tokens.primaryWash,
+							color: tokens.primary,
+							"& .MuiListItemIcon-root": { color: tokens.primary },
+						},
 					},
 				},
 			},
 			MuiButton: {
 				styleOverrides: {
 					root: {
-						borderRadius: 10,
+						borderRadius: radii.pill,
+						paddingInline: spacingScale.lg,
+						paddingBlock: spacingScale.sm + 2,
 						transition:
 							"transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease",
 						"&:active:not(:disabled)": {
 							transform: "scale(0.98)",
 						},
 					},
+					outlined: {
+						borderColor: tokens.borderDefault,
+					},
 				},
 			},
 			MuiOutlinedInput: {
 				styleOverrides: {
 					root: {
-						borderRadius: 10,
+						borderRadius: radii.md,
 						// A form control's boundary is a non-text element, so it needs 3:1 against the
 						// surface behind it. borderDefault measures 1.48:1 in light and 1.60:1 in dark;
 						// borderStrong measures 4.76:1 and 3.65:1.
@@ -233,22 +301,74 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 					},
 				},
 			},
+			MuiChip: {
+				styleOverrides: {
+					root: {
+						borderRadius: radii.pill,
+						height: 26,
+						fontWeight: 600,
+						fontSize: "0.8125rem",
+					},
+					outlined: {
+						borderColor: tokens.borderSubtle,
+						color: tokens.textSecondary,
+					},
+				},
+			},
+			// Cleaner tables: no grid lines, small uppercase labels, one quiet divider per row and a
+			// hover that reads as a surface change rather than a highlight.
+			MuiTableHead: {
+				styleOverrides: {
+					root: {
+						"& .MuiTableCell-root": {
+							borderBottom: `1px solid ${tokens.borderSubtle}`,
+							color: tokens.textMuted,
+							fontSize: "0.75rem",
+							fontWeight: 600,
+							letterSpacing: "0.08em",
+							textTransform: "uppercase",
+							paddingTop: spacingScale.md,
+							paddingBottom: spacingScale.md,
+							backgroundColor: "transparent",
+						},
+					},
+				},
+			},
 			MuiTableCell: {
 				styleOverrides: {
 					root: {
-						borderBottomColor: tokens.borderSubtle,
+						borderBottom: `1px solid ${tokens.borderSubtle}`,
 						fontVariantNumeric: "tabular-nums",
+						paddingTop: spacingScale.md + 4,
+						paddingBottom: spacingScale.md + 4,
+					},
+				},
+			},
+			MuiTableRow: {
+				styleOverrides: {
+					root: {
+						transition: `background-color ${motionTokens.tableRow.durationMs}ms ease`,
+						"&:hover": { backgroundColor: tokens.surfaceMuted },
+						"&:last-of-type .MuiTableCell-root": { borderBottom: "none" },
 					},
 				},
 			},
 			MuiTooltip: {
 				styleOverrides: {
 					tooltip: {
-						backgroundColor: isDark ? tokens.surfaceElevated : "#0F172A",
-						color: "#F8FAFC",
-						border: `1px solid ${tokens.borderSubtle}`,
+						backgroundColor: isDark ? tokens.surfaceElevated : tokens.textPrimary,
+						color: isDark ? tokens.textPrimary : tokens.surface,
+						border: "none",
 						fontSize: "0.75rem",
+						borderRadius: radii.sm,
+						paddingBlock: spacingScale.sm,
+						paddingInline: spacingScale.md,
 					},
+				},
+			},
+			MuiDivider: {
+				styleOverrides: {
+					root: { borderColor: tokens.borderSubtle },
 				},
 			},
 		},

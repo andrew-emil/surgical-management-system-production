@@ -1,5 +1,5 @@
 import * as React from "react";
-import { styled, useTheme, alpha, type Theme } from "@mui/material/styles";
+import { styled, useTheme, type Theme } from "@mui/material/styles";
 import Box from "@mui/material/Box";
 import MuiDrawer from "@mui/material/Drawer";
 import MuiAppBar from "@mui/material/AppBar";
@@ -140,12 +140,16 @@ const Drawer = styled(MuiDrawer, {
 	],
 }));
 
+// The bar is a surface now, not a primary block, so the search field is a muted well on it.
 const Search = styled("div")(({ theme }) => ({
 	position: "relative",
-	borderRadius: theme.shape.borderRadius,
-	backgroundColor: alpha(theme.palette.common.white, 0.15),
+	borderRadius: 999,
+	backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
+	color: clinicalPalette[theme.palette.mode as ThemeMode].textSecondary,
+	transition: "background-color 180ms ease, box-shadow 180ms ease",
 	"&:hover": {
-		backgroundColor: alpha(theme.palette.common.white, 0.25),
+		backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
+		boxShadow: `inset 0 0 0 1px ${clinicalPalette[theme.palette.mode as ThemeMode].borderDefault}`,
 	},
 	marginRight: theme.spacing(2),
 	marginLeft: 0,
@@ -462,9 +466,13 @@ export default function MiniDrawer() {
 						to="/home"
 						variant="h6"
 						noWrap
-						sx={{ display: { xs: "none", sm: "block", fontWeight: "bold" } }}
-						underline="none"
-						color="inherit">
+						sx={{
+							display: { xs: "none", sm: "block" },
+							fontWeight: 700,
+							letterSpacing: "-0.02em",
+							color: clinicalPalette[theme.palette.mode as ThemeMode].primary,
+						}}
+						underline="none">
 						Surgical Web
 					</Link>
 					<Search sx={{ flexGrow: 1 }}>
@@ -486,9 +494,7 @@ export default function MiniDrawer() {
 									InputLabelProps={{ shrink: false }}
 									sx={{
 										"&& .MuiOutlinedInput-notchedOutline": {
-											borderColor:
-												clinicalPalette[theme.palette.mode as ThemeMode]
-													.onPrimaryBorder,
+											borderColor: "transparent",
 										},
 									}}
 									slotProps={{
