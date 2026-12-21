@@ -502,8 +502,13 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 				setLoading(false);
 			})
 			.catch((caught: unknown) => {
-				setErr({ general: getApiMessage(caught, "The surgery could not be created.") });
+				setErr({
+					general: getApiMessage(caught, "The recommended staff could not be loaded."),
+				});
 			});
+		// Mount only on purpose: this asks for recommendations for the slot chosen in step one and
+		// must not re-run when the payload changes underneath it.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
 	useEffect(() => {
