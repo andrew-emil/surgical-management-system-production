@@ -261,3 +261,75 @@ audit trail, dashboard aggregates) as their own phase 4.5, and leave the surgery
 phase; or (b) accept that the surgery views stay on the old Node API until that work is done, and
 keep the frontend split. What is not an option is a phase 5 that starts by discovering it has no
 API to talk to.
+
+## 11. Phase 4.5: the backend surfaces the admin screens need (proposed)
+
+Status: proposed. No code written. Scope chosen by the user on 21 Dec (option a in section 10):
+build the surfaces that unblock the screens which are dead today, and leave the surgery flow for a
+phase of its own.
+
+### What is in scope and in what order
+
+The order is not alphabetical, it follows what each row unblocks:
+
+| # | Row | Why it sits here |
+| --- | --- | --- |
+| 1 | Procedure types | Two admin pages are dead without it, and the role form (AddRole) already fetches `/procedure-types`. Role training requirements point at a procedure type, so nothing about roles can be finished before this exists. |
+| 2 | Surgical roles | Same shape as procedure types, same form family, and role training requirements can also name a minimum surgical role. |
+| 3 | Affiliations: create, update, delete, details | Departments already exist; this completes the affiliation tree the admin pages walk, and the public list added in phase 3 stays as it is. |
+| 4 | Admin user list, role change | The largest dead admin screen (UsersPage). Needs 1-3 only for the role names it displays. |
+| 5 | Notifications: unread count, delete | Two small additions to a service that already exists, and the drawer badge needs the count. |
+| 6 | Audit trail: read plus the write path | Nothing writes `AuditLog` today (see below), so this is two pieces of work, not one. It goes after the surfaces whose actions it will record. |
+| 7 | Dashboard aggregates | Depends on the most data and is the most optional; the cards already degrade to "no data yet", so this can ship last or slip without blocking a screen. |
+
+### Per row: what gets built, who may call it, done-when, verification
+
+**1. Procedure types.** `ProcedureTypesController` + `IProcedureTypeService` + `ProcedureTypeDto(int Id, string Name, string SupervisionCategory, string? StandardCptCode)` and Create/Update DTOs (`Name` required, `SupervisionCategory` from the existing enum). `GET /api/procedure-types` and `GET /{id}`: any authenticated user, because create-surgery and the role form need the list. `POST`/`PUT`/`DELETE`: policy `proceduretypes.manage`. Done when: create returns 201 with the entity, a duplicate name returns 409, update returns the changed row, delete returns 204, and deleting a type that a surgery or a role requirement references returns 409 rather than a database error. Verified by a request sequence in the commit message (list, create, duplicate, update, delete, delete again, delete-while-referenced) and by the procedure-type pages in phase 5.
+
+**2. Surgical roles.** `SurgicalRolesController` + `ISurgicalRoleService` + `SurgicalRoleDto(int Id, string Name, string? Description)`. Read: authenticated. Write: policy `surgicalroles.manage`. Done when: CRUD as above, and a role that team members or participation requests reference cannot be deleted (409). Verified the same way.
+
+**3. Affiliations.** Extend `AffiliationsController` and `AffiliationService`: `GET /api/affiliations/{id}` with its departments (authenticated), `POST`, `PUT /{id}`, `DELETE /{id}` (policy `affiliations.manage`). Keep `GET /api/affiliations` public and unchanged, since the registration form needs it before sign-in. DTOs: `AffiliationDetailDto(Id, Name, InstitutionType, Address, City, Country, CountryCode, LogoUrl, Departments)`, `CreateAffiliationDto`, `UpdateAffiliationDto`. Delete is soft (`IsDeleted`) and returns 409 when the affiliation still has departments, rather than orphaning them. Done when: a created affiliation appears in the public list, an update is visible in the detail, a delete disappears from the list and a second delete returns 404. Verified by request sequence and by the affiliation admin pages in phase 5.
+
+**4. Admin user list and role change.** Extend `UsersController`: `GET /api/users` with `page`, `pageSize` and a status filter, returning `PagedResult<AdminUserDto>` (id, name, email, phone, role, department, affiliation, status, last login); `PATCH /api/users/{id}/role` with `{ roleId }` covering both the old "promote" and "delegate". Authorization: new permission `users.manage` on both. Rules: nobody changes their own role; the caller cannot grant a role at or above their own hierarchy level unless they are Admin; the target must exist and not be deleted; a role change bumps the target's `TokenVersion` so their next token carries the new permissions. Done when: the list pages and filters, a forbidden change returns 403, an allowed change is visible in the target's next `/api/auth/me`, and an old token stops working. Verified by request sequence, plus an extension of E2E script 3 (authorization) once the suite exists.
+
+**5. Notifications.** `GET /api/notifications/unread-count` and `DELETE /api/notifications/{id}` on the existing controller and service, own notifications only, no new permission. Done when: the count matches the list response, deleting one notification does not affect another user's, and deleting someone else's id returns 404 (not 403, which would confirm it exists). Verified by request sequence; the drawer badge in phase 5.
+**6. Audit trail.** Two pieces. Read: `GET /api/audit` with `action`, `from`, `to`, `page`, returning `PagedResult<AuditEntryDto>` (timestamp, actor email snapshot, action, entity name, entity id, ip, user agent), policy `audit.view`. Write: **nothing writes `AuditLog` today** - the entity, the configuration and the `DbSet` exist and no code inserts a row, so a read endpoint alone would show an empty table forever. The write path proposed here is an explicit `IAuditWriter` called from the services that change state (register, approve, reject, role change, procedure type / affiliation / surgical role CRUD, login and failed login), not an EF interceptor: an interceptor would also record refresh-token rotation on every request and bury the trail. Done when: approving a registration writes exactly one row with the actor snapshot, entity and ip, and the read endpoint returns it filtered by action and date. Verified by request sequence (approve a registration, then read it back), which is also the check that proves the write path is wired.
+
+**7. Dashboard aggregates.** `GET /api/dashboard/counts` (doctors, consultants, affiliations), `GET /api/dashboard/success-rates` (outcomes per month from `SurgeryOutcome.Outcome`), `GET /api/dashboard/complication-trends` (complications unnested per month from `SurgeryOutcome.Complications`), all policy `admin.dashboard.view`. Done when: each returns real aggregates (an empty array is a valid answer with no data, and the cards already say so), and a seeded outcome changes the numbers. Verified by request sequence with a seeded surgery and outcome.
+
+### What this phase does not take on, and why
+
+The surgery flow: create (procedure type, department, schedule, team, equipment), list mine, open
+slots, details, update, cancel, team members, equipment assignment, post-surgery outcome
+submission, ratings, and participation requests.
+
+Why not: the details read model alone (patient data, timeline, team with surgical roles, equipment
+with photos, outcomes, ratings, permissions per viewer) is the largest single piece of the API, and
+the scheduling rules - slots, conflicts, who may book which department, when a team is complete -
+are product decisions that need answers before they can be coded. Six controllers, three read
+models and a set of rules that does not exist yet is not a phase that fits beside this one.
+
+Where it would push the phase past a reasonable size: the moment "list my surgeries" needs the
+same read model as the details page, and the moment a surgery has to be validated against a
+schedule, this stops being CRUD and becomes the product's core domain. That deserves its own plan
+(phase 4.6) with its own decisions, not an appendix here.
+
+Until then: the surgery screens stay on the old Node API and show their existing error states.
+That is the same trade the plan already makes for the admin pages, and it is visible rather than
+hidden.
+
+### Verification model for this phase
+
+There is no Playwright suite yet (phase 7), so each row is verified by a request sequence recorded
+in its commit message: the happy path, the authorization failure, and the conflict case. The
+browser coverage for these screens arrives in phase 5, when they are rebuilt against these
+endpoints; E2E script 3 (authorization) is the one script this phase extends directly, because
+every new permission is a new 403 to prove.
+
+### Rough size
+
+Rows 1-3 are the same shape three times and go quickly (one controller, one service, three DTOs
+each). Row 4 is the most careful one because of the role-change rules. Row 5 is an hour. Row 6 is
+two pieces and the write path is the real work. Row 7 is a day of LINQ and a decision about what
+"success rate" means per month. If it has to be cut, cut row 7 first and row 6's write path second;
+rows 1-5 are what makes the admin screens usable.
