@@ -1027,3 +1027,79 @@ Request sequence:
 - `PUT .../equipment` with one item, quantity 2: 200 and the surgery's equipment reads
   `[{"surgicalEquipmentId":1,"name":"Laparoscopy Tower","quantity":2}]`.
 - an unknown equipment id: 400 "One of the equipment ids does not exist."
+
+### Row 7 delivered: the surgery screens, and the phase close-out
+
+Endpoints live: `GET /api/surgeries/{id}/form`, `PUT /api/surgeries/{id}`,
+`PATCH|DELETE /api/surgeries/{id}/ratings/{ratingId}`, and the read and write paths rows 1-6 built.
+The PATCH and DELETE on a rating exist because the rating controls on the details screen need them.
+
+Screens rewired: the surgery list, open slots, create (the three-step wizard), edit, details,
+post-surgery, requests management and the per-surgery request list.
+
+What is live, proven in the browser with the admin signed in through the UI, on a clean local
+Postgres:
+
+- the list renders 5 surgeries from `GET /api/surgeries`.
+- open slots renders 6 cards with slots, department, lead surgeon and start time. Before this
+  phase the page read the loader's `{ surgeries, pagination }` envelope as a bare array, so
+  `.length` was undefined and it said "No available slots" over real rows.
+- create: the wizard filled, `POST /api/surgeries` answered 201, the app redirected to the list
+  and the new surgery is there.
+- edit: the form loaded the saved surgery (`Ain Shams University Specialized Hospital`,
+  `General Surgery`, `Laparoscopic Cholecystectomy`, 04/05/2029 10:00, slots 2, BMI 27.5), the
+  name was changed, `PUT` answered 200, and the list shows the edited title.
+- details: a completed surgery and a scheduled one both render every section from
+  `SurgeryDetailDto`, including the recorded outcome and the ratings block.
+- post-surgery, requests management and the per-surgery request list all load; the last says
+  "No requests for this surgery" when there are none.
+
+Request sequence for the write path, admin on a fresh surgery:
+
+- `POST /api/surgeries` -> 201; `GET /form` -> `rowVersion` 1573, equipment
+  `[Laparoscopy Tower x2]`.
+- `PUT` with that `rowVersion` and quantity 3 -> 200, equipment x3, `rowVersion` 1575.
+- the same body again -> 409 "This surgery changed since you loaded it. Reload and try again."
+- `PUT` with equipment `[]` -> 200 `[]`; then `[1 x1]` -> 200 `[Laparoscopy Tower x1]`.
+- `GET /open-slots` -> `totalCount` 6 with the new surgery at `openSlotsCount` 2 of 2.
+- anonymous `GET /form` and `PUT` -> 401 and 401.
+
+Ratings, on the completed surgery: `POST` 4 stars 200 (`averageRating` 4, `ratingCount` 1),
+`GET` returns the row with its id, `PATCH` to 5 stars and an edited comment 200 (`averageRating`
+5), `PATCH` 9 stars 400 "Stars must be between 1 and 5.", `DELETE` 200 (`averageRating` 0,
+`ratingCount` 0), anonymous `PATCH` and `DELETE` 401 and 401.
+
+A behaviour bug fixed in the same commit, found by the create/edit round trip: `PUT` with an
+equipment list answered 500 on a duplicate key in `PK_surgery_equipment_assignments`. Two causes,
+both in `SurgeryService`: `LoadForWriteAsync` did not include `EquipmentAssignments`, so the update
+could not see the rows it was replacing, and `ReplaceEquipmentAsync` deleted and re-inserted the
+same composite key in one `SaveChanges`, which EF orders as an insert first. It now loads the
+assignments, keeps matching rows in place and updates the quantity, deletes only the dropped ones
+and inserts only the new ones, and folds duplicate ids in one request into one row.
+
+A second behaviour bug fixed in the same commit: the rating section decided "is this my review" by
+comparing the reviewer id against the access token string, so nobody ever matched their own
+review and the edit and delete controls never appeared. It compares against the signed-in user
+from `/api/auth/me` now, which is what makes the PATCH and DELETE reachable from the screen.
+
+Decisions made here rather than stopped on, for the owner:
+
+- **Recommended staff on create and edit.** The .NET API has no staff-recommendation endpoint and
+  section 13 does not add one, so the per-slot Recommended Staff / Role / Notes controls are
+  hidden on both screens, not deleted, and the create screen defaults the lead surgeon to the
+  signed-in user from `/api/auth/me`. The team is filled by participation requests instead, and
+  both screens say so. If the owner wants recommendations back, that is a new endpoint and a new
+  phase.
+- **Status on the edit form is read-only.** `UpdateSurgeryDto` has no status field: a surgery
+  completes by recording its outcome on the details screen, and there is no cancel endpoint yet.
+  The form shows the status with that note instead of offering a select that could not save.
+- **Total slots is editable on the edit form.** `PUT` requires it, the old screen did not show it,
+  and silently resending a stale count would fight the open-slot maths.
+
+Known gaps, reported rather than hidden:
+
+- The rating form is disabled for anyone who is not the lead surgeon or on the team, which is what
+  the section says, but the API lets an administrator rate as well. The screen has no permission
+  data to tell an administrator apart, so an administrator rates through the API only.
+- Nothing here is a Lighthouse score yet; the phase did not run one, and the earlier phase's rule
+  that a page under 95 is a finding still applies when it does.
