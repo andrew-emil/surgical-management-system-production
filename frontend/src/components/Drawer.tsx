@@ -67,7 +67,9 @@ import CallToActionIcon from "@mui/icons-material/CallToAction";
 import Person from "@mui/icons-material/Person";
 import ThreePIcon from "@mui/icons-material/ThreeP";
 
-const drawerWidth = 240;
+// Wide enough for the longest label ("Requests Management") at 16px with the icon and the
+// section padding: a clipped label is a broken row, not a compact one.
+const drawerWidth = 296;
 
 const openedMixin = (theme: Theme) => ({
 	width: drawerWidth,
@@ -244,7 +246,7 @@ const navSections = [
 		items: [
 			{ to: "/admin", label: "Admin Pannel", icon: <AdminPanelSettingsIcon /> },
 			{ to: "/surgical-roles", label: "Surgical Roles", icon: <ThreePIcon /> },
-			{ to: "/procedure-types", label: "procedure-types", icon: <CallToActionIcon /> },
+			{ to: "/procedure-types", label: "Procedure Types", icon: <CallToActionIcon /> },
 		],
 	},
 ];
@@ -315,8 +317,11 @@ function NavItem({
 				</ListItemIcon>
 				<ListItemText
 					primary={label}
-					primaryTypographyProps={{ sx: { ...typeScale.body, color: "inherit" } }}
-					sx={{ opacity: open ? 1 : 0 }}
+					primaryTypographyProps={{
+						noWrap: true,
+						sx: { ...typeScale.body, color: "inherit" },
+					}}
+					sx={{ opacity: open ? 1 : 0, minWidth: 0 }}
 				/>
 			</ListItemButton>
 		</ListItem>
