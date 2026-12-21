@@ -377,6 +377,7 @@ What exists today, measured rather than assumed:
 | 2 | Layout primitives and admin chrome | The shell and the table/header primitives are what the screens in piece 4 are rebuilt on, so they come before the rewiring. |
 | 3 | Motion pass | Needs the final components to animate; animating screens that are about to be rebuilt is wasted work. |
 | 4 | Accessibility pass | Runs once the structure is final, because most of the fixes are labels, landmarks, focus order and contrast. |
+| 4a | The OTP screen: one group, auto-submit, paste | Requested by Andrew with the plan; it is a state-and-focus problem that belongs with accessibility and motion, and it must be finished before the evidence pass. |
 | 5 | Rewiring the nine screens to the new endpoints | Independent of 1-4 in principle, but cheaper after them: the screens are touched once. |
 | 6 | Evidence: screenshots and Lighthouse | The gate for 1-5. Nothing is called done before it. |
 
@@ -427,6 +428,31 @@ input as one labelled group, and text contrast at 4.5:1 in both modes. Keyboard:
 dashboard, create surgery, and the admin role change must each be completable without a mouse. Done
 when: the eight Lighthouse runs are >= 95 and the three keyboard flows pass by hand. Verified by the
 Lighthouse scores recorded in the commit and by the manual keyboard pass.
+
+**4a. The OTP screen.** Six boxes, one group, and no submit button in the normal path:
+
+- Six digit boxes, as today, but drawn as one group: shared border, no gaps between the boxes, one
+  focus treatment for the group, and the state of the whole code carried by the group rather than by
+  each box colouring itself.
+- Auto-submit: the sixth digit starts verification on its own. The existing button stays as a
+  fallback for landing on the screen with a code already filled, and is no longer the normal path.
+- A wrong code shows its error on the group, keeps the digits so one can be corrected, and puts focus
+  back on the first box. A right code moves the group to its success state and then redirects.
+- A paste button beside the boxes reads the clipboard from the user's gesture and fills all six, so
+  nobody has to know the keyboard shortcut. If the browser refuses permission or the clipboard holds
+  anything that is not a six-digit code, the screen says so in one line and leaves focus in the first
+  box; it never fills partial or wrong input silently. The button is keyboard reachable and labelled.
+- Guard rails on auto-submit: it fires at most once per code, so a double paste or a fast typist
+  cannot send two verifications, and it does not fire while the code is incomplete or while a verify
+  is already in flight.
+- For assistive technology the six boxes are one labelled group (`role="group"`, an accessible name,
+  and the error tied through `aria-describedby`), which keeps `/otp` inside the accessibility bar.
+
+Done when: keyboard-only entry completes login through OTP with no mouse, a wrong code behaves as
+above, a right code redirects, the paste button works from the keyboard and reports a refusal in one
+line, a double paste produces exactly one `/api/auth/verify` request, and `/otp` still scores
+Lighthouse accessibility >= 95 in both themes. Verified by a screen recording of those five cases
+(reduced motion off and on), the Lighthouse run, and the network log showing one verify call per code.
 
 **5. Rewiring.** The nine screens in the first part of the table move to the endpoint in the right
 column. Nothing else about them changes in this piece; where a screen needs a field the endpoint does
@@ -494,6 +520,7 @@ Neither replaces the other, and neither is a Playwright suite; that arrives in p
 Tokens and the hardcoded-colour sweep: a day. Layout primitives and removing the Toolpad shell: a day,
 mostly because every admin route has to be re-checked inside the new chrome. Motion: half a day.
 Accessibility to the >= 95 bar: a day, and the honest risk in this phase is that it takes two.
+The OTP screen: half a day, most of it in the auto-submit guard rails and the focus behaviour.
 Rewiring nine screens: two days, with `UsersPage` and `AffiliationDetails` the slow ones. Evidence
 and screenshots: half a day. About six days, and the phase is green only when all six pieces are,
 because a rewired screen that fails the accessibility bar is not finished.
