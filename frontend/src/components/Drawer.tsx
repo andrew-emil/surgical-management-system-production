@@ -290,22 +290,9 @@ export default function MiniDrawer() {
 			setUserData(data.user);
 		};
 
-		const loadNotifications = async () => {
-			try {
-				const response = await axiosClient.get(`/notification/${user?.id}`, {
-					withCredentials: true,
-				});
-				const { data } = response;
-
-				setNotifications(data.notifications);
-				setUnreadCount(data.unreadCount);
-			} catch (error) {
-				console.error("Error loading notifications:", error);
-			}
-		};
-
+		// Notifications come from useNotifications (GET /api/notifications), not from a second fetch
+		// here: /notification/{userId} does not exist and the duplicate call only produced a 404.
 		fetchData();
-		loadNotifications();
 	}, [setNotifications, setUnreadCount, user]);
 	const renderMobileMenu = (
 		<Menu

@@ -764,3 +764,28 @@ country), a throwaway affiliation was created through that screen (201), it appe
 was deleted through the list's confirm dialog (`DELETE /api/affiliations/5`, 204), the row left the
 table, the snackbar said so, `GET /api/affiliations/5` now answers 404, and the list is back to the
 three seeded rows.
+
+### The surgeries API does not exist, and that changes piece 5's shape
+
+While rewiring create_surgery's two dead calls I checked what should answer them. There is no
+surgeries controller and no surgery service in the .NET API: `SurgeryManagementSystem.Api/Controllers`
+holds Affiliations, Audit, Auth, Dashboard, Departments, Notifications, ProcedureTypes, Roles,
+SurgicalEquipments, SurgicalRoles and Users, and `SurgeryManagementSystem.Service/Services` holds the
+matching services with no SurgeryService among them. The domain model is there (Surgery,
+SurgeryTeamMember, SurgeryOutcome, SurgeryEquipmentAssignment, SurgeryParticipationRequest,
+SurgeryRating, SurgeryTrainingCredit entities and their EF configurations), so this is a missing API
+surface, not a missing data model.
+
+Measured on the running app, signed in: `GET /api/surgery/surgeries` 404, `GET /api/surgery` 404, and
+the same for every other surgeries call the frontend makes (`/surgery`, `/surgery/open-slots`,
+`/surgery/post-surgery`, the participation-request paths).
+
+Consequence for the piece 5 table: the surgery screens cannot be "rewired onto `/api/...`" because
+there is nothing to rewire them onto. Building the surgeries API - controller, DTOs, service, the
+authorization policy per action, and the tests that go with them - is a backend phase of its own, not
+a row in this one. Until it exists, those screens keep their old paths and their dead calls, and that
+is the honest state rather than a row ticked as done.
+
+Fixed in the same pass: the drawer fetched notifications from `/notification/{userId}`, a second copy
+of a call the `useNotifications` hook already makes against the live `GET /api/notifications`. The
+duplicate is gone; a signed-in load now shows no 404 from notifications at all.
