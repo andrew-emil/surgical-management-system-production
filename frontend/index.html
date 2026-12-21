@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SurgiLog — Clinical Surgical Logbook</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("user_settings");
+          var parsed = raw ? JSON.parse(raw) : null;
+          var mode =
+            parsed && (parsed.theme === "dark" || parsed.theme === "light")
+              ? parsed.theme
+              : window.matchMedia &&
+                  window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
+          var root = document.documentElement;
+          root.classList.toggle("dark", mode === "dark");
+          root.dataset.theme = mode;
+          root.style.colorScheme = mode;
+        } catch (_e) {
+          // Ignore storage access errors in restricted environments
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

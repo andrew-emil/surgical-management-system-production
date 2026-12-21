@@ -495,3 +495,15 @@ $RECYCLE.BIN/
 # and the test runner GdUnit4's adapter writes as the tests run.
 .godot/
 gdunit4_testadapter_v5/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# Local environment files (keep the example)
+.env
+.env.local
+.env.*.local
+!.env.example

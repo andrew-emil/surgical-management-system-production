@@ -1,0 +1,171 @@
+# Surgical Management System: consolidated repo plan
+
+Status: plan for review. No frontend code written yet. Backend hardening is finished on a branch (section 0).
+
+## 0. Where the backend hardening stands
+
+Branch `hardening/backend-security` is pushed to github.com/andrew-emil/surgical-management-system-production (4 commits on top of main). Not merged to main.
+
+- `fix(deps)`: pins Microsoft.Bcl.Cryptography 10.0.16 (NU1903 / GHSA-jhxf-6qff-p2jg). Warning gone.
+- `feat(api)`: built-in rate limiter plus per-account lockout (model below), CORS from `Cors:AllowedOrigins`, cookie flags from `AuthCookie`, HSTS + nosniff/frame/referrer headers, middleware order fixed.
+- `fix(auth)`: no user enumeration on login/verify/reset, constant-time token hash compare, register no longer echoes the password back, dummy BCrypt verify for unknown emails.
+- `fix(api)`: exception handler logs 4xx/5xx, adds traceId, never leaks detail on 500 outside Development.
+
+Verified: `dotnet build -c Release` 0 errors 0 warnings; app started and exercised: 6 logins allowed then 429 + Retry-After, allowed origin gets CORS + credentials, foreign origin gets none, security headers present, Production 500 body carries only title/status/traceId.
+
+Recommendation: land it on main before the restructure. It touches 9 files inside the existing .NET layout, has nothing to do with the frontend move, and is already verified. If it stays unmerged it will collide with the restructure diff. Merge first, then restructure on a fresh branch.
+
+### Rate limiting and lockout model (revised after Andrew's hospital-NAT point)
+
+A whole hospital shares one public IP, so a tight per-IP limit on login locks out the seventh doctor of the minute. The tight limit therefore moved to the account:
+
+1. Per account (the real brute-force protection): a consecutive-failure counter on the user row, `FailedLoginAttempts` plus `LockoutEndAt`. 5 wrong credentials lock that account for **60 minutes** (`AccountLockout:MaxFailedAttempts` and `:LockoutMinutes`). A correct password, or a correct OTP, clears both fields.
+   Covered endpoints: `POST /api/auth/login` and `POST /api/auth/verify` (guessing a 6-digit code is the same attack as guessing a password, so it counts against the same counter and is refused while the account is locked).
+   Deliberately not covered, with reasons: `reset-password` (the token is 64 random bytes from a CSPRNG, unguessable, and it already clears the lockout as the way back in), `forget-password` (takes no credential, answers identically for known and unknown addresses, and only sends mail), `refresh` and `logout` (the cookie holds 512 bits of randomness; a wrong value simply fails), `register` (no account exists yet; it is capped by the per-IP ceiling and by admin approval).
+2. Per IP (coarse ceiling only): 60 requests/minute per IP across the auth endpoints as a group (`RateLimiting:AuthIpPermitLimit`). Enough for a shift change behind one NAT, low enough to blunt a script.
+3. Global ceiling: 300 requests/minute per authenticated user or per IP across the API, 429 with `Retry-After` in both cases.
+4. The counter cannot be dodged by spelling: emails are trimmed and lower-cased on write and compared lower-cased on read, so `Andrew@X.com ` and `andrew@x.com` are one account and one counter. This also closes a duplicate-registration hole that existed before.
+5. No new leak: a locked account answers exactly like a wrong password (same 401 body, same BCrypt cost via a dummy hash), so the lockout cannot be used to confirm that an account exists.
+
+   **Recommendation on the locked-account message (decided, with reasoning).** An hour of "Invalid credentials" is genuinely bad for a doctor who typed their password wrong five times, so this needs solving. I recommend *not* returning a distinct "locked" code, and solving it out of band instead:
+   - Any distinguishing signal is a user-existence oracle. Probing a candidate address costs five failed attempts; if the sixth answer differs, the attacker learns the address is registered, and the same five attempts also lock out a real user (a free denial of service).
+   - The doctor is better served where identity is proven, not in an anonymous response: (a) a lockout email to the account address ("5 failed sign-in attempts, the account is locked for an hour; if this was not you, reset your password"), (b) password reset clears the lockout, so the real owner has an immediate self-service way back in, (c) UI copy that names the possibility without confirming it.
+   - Machine-readable shape: one stable code for every failed credential check, e.g. `code: "invalid_credentials"` in the problem body, plus the rate limiter's own `code: "rate_limited"` with `Retry-After`. The frontend gets something to branch on and the API stays silent about which addresses exist. If a locked state ever needs to be shown directly, show it behind proof: in `/api/auth/me` (access token required) or in the lockout email.
+   - Frontend copy to ship with it, sign-in: "Those details did not match. If you have tried several times, the account is locked for an hour. You can reset your password to get back in now." with a link to Forgot password. OTP screen: "That code is wrong or expired. Repeated wrong codes lock the account for an hour; you can request a new code from the sign-in screen."
+   - Not implemented yet, on the list for phase 3: the lockout email (new event + template) and the `code` field in auth problem bodies. What is implemented now: the lockout itself on login and verify, and password reset clearing it.
+6. Where the counter lives: on the user row in PostgreSQL, not in memory. That is deliberate: an in-memory counter would be per-instance and would reset on redeploy, so two API containers would each allow 5 attempts. The database row is shared by every instance and survives restarts. The only thing not persisted is the per-IP ceiling, which the built-in limiter keeps in process; with more than one container that ceiling becomes per container, which is acceptable for a coarse anti-abuse limit and is on the follow-up list if the API ever scales out.
+
+Verification for this model (E2E script 4 in section 7): 5 wrong passwords for one account, then a 6th with the correct password still refused, while a second account from the same IP logs in normally; a burst of 60+ requests spread over different accounts from one IP gets 429s without any single account being locked; a correct login before the threshold clears the counter; 5 wrong OTP codes lock the account the same way; a password reset clears the lockout immediately.
+
+Already proven, against a real PostgreSQL 16 (the lockout window was simulated by moving `lockout_end_at` into the past, so this proves the code honours the stored expiry, not that an hour elapses in real time): 5 wrong passwords returned 401 with no 429, the correct password was then refused while locked, a different account on the same IP was not throttled, and after the window the correct password succeeded with the counter cleared.
+
+## 1. Target repo layout (one production repo)
+
+surgical-management-system-production
+  .github/workflows/ci.yml        backend build + frontend typecheck/lint/build
+  docker-compose.yml              postgres + api + web (dev and prod profiles)
+  docker-compose.override.yml     dev-only: bind mounts, hot reload
+  .env.example                    every variable both halves need, no secrets
+  README.md                       see "clean" below
+  docs/                           plan, audit, ADRs, runbook
+  backend/                        everything .NET, moved as-is
+    SurgeryManagementSystem.slnx
+    SurgeryManagementSystem.Api|Core|Repository|Service|Shared/
+    Dockerfile
+  frontend/                       the React app, migrated in place
+    package.json  vite.config.ts  tsconfig*.json  Dockerfile  nginx.conf
+    src/
+
+Moves are `git mv` so history follows the files. Root-level `Dockerfile` becomes `backend/Dockerfile`; `docker-compose.yml` stays at root and points at both.
+
+"Clean" means, concretely:
+- One solution file, one package.json, one compose file, one .env.example, one README. Nothing duplicated at root.
+- Folders named for what they hold (`backend/`, `frontend/`, `docs/`), projects keep their existing PascalCase names. Frontend files: PascalCase for components, `useX.ts` for hooks, `apiX.ts` for service modules, no trailing spaces, no mixed casing in one folder.
+- Deleted: `surgery-website/backend/` (the Node/TS backend, superseded), `frontend-audit/` (moves to `docs/audit/`), every `console.log`, dead components (`FormDIalog.jsx`, `StarRating.jsx`), unused deps (`@mui/joy`, `@mui/base`, `@base-ui-components/react`, `chartjs`, `jose`, `socket.io-client`, `js-cookie`, `prop-types` after TS), `obj/`, `bin/`, `node_modules/`, `.local/`, `Library/`, `.nuget/` from the repo root (gitignored, and currently committed-looking).
+- README says: what the system is, the two halves, prerequisites (.NET 11 SDK, Node 22, Docker), `docker compose up` for the whole stack, per-half commands (`dotnet run`, `npm run dev`), how migrations are applied, where the seed admin comes from, env vars, and the API base URL the frontend expects.
+
+## 2. What happens to surgery-website
+
+It stays public and read-only as the source of the migration. Add a short README note: superseded by the production repo, kept for history. Its `backend/` is the Node API that .NET replaces, so nothing in it is ported. After the frontend is migrated and the production repo runs both halves, archive it (GitHub archive) so nobody clones it by mistake. Do not delete: it is the audit's evidence base.
+
+## 3. Frontend TypeScript migration
+
+Reality check first: the one commit in surgery-website is titled "migrate frontend from JavaScript to TypeScript", but the code is still 100 JS/JSX files (67 .jsx + 33 .js) with 8 TS files (tsconfigs, `main.tsx`, `decodeToken.ts`, `vite-env.d.ts`). Only the tooling was added. So the migration is still ahead, and it is a rename-and-type pass over ~100 files.
+
+Approach: convert in dependency order, bottom-up, in five batches. Each batch must typecheck (`npm run typecheck`) and build before the next starts. No behaviour changes in the same commit as a type change.
+
+1. Foundation (~12 files): `utils/`, `services/`, `axiosClient`, `theme/`, `loaders/`. Add `src/types/api.ts` with request/response types read off the .NET DTOs in `Shared/DTOs` and the controllers, plus `src/types/domain.ts`. This is where `any` gets replaced by real shapes.
+2. Auth and context (~10): `context/contextprovider`, `actions/`, `hooks/`, auth views. Auth state changes shape here anyway (section 5).
+3. Shared components (~20): `components/*`, `ui/*`, `Notification`, `OTPInput`, `Drawer` (also split, see section 4).
+4. Admin (~25): `admin/components`, `admin/pages`, `adminLayout`, `dashboard`.
+5. Remaining views (~30): surgeries, requests, equipments, roles, surgical-roles, procedure-type, home.
+
+Rules: `strict: true`, no `any` without a comment saying why, `React.FC` avoided, props typed with interfaces, `prop-types` removed as each file converts, `noUncheckedIndexedAccess` on. ESLint flat config tightened as files convert (re-enable `react/jsx-no-target-blank`, `react-hooks` rules).
+
+Done when: 0 JS/JSX files under `src/`, `npm run typecheck` clean, `npm run build` clean, `eslint .` clean.
+
+## 4. UI and animation
+
+One design system: MUI Material v6, one theme file, tokens for spacing/colour/radius. Remove Toolpad's admin shell (it duplicates the router, see B8) and build the admin chrome from MUI directly. Drop Joy/base/base-ui.
+
+Work, in order: layout primitives (AppShell, PageHeader, DataTable with loading/empty/error states), then page-by-page pass on the flows that matter (login, OTP, register, surgery list, create surgery, surgery details, admin users), then motion.
+
+Motion: `motion` (already a dependency) for route transitions, list stagger, drawer and dialog springs, and number counters on the dashboard. Rules: 150-250ms for UI feedback, ease-out, respect `prefers-reduced-motion`, no animation on data tables' rows beyond a fade, nothing that delays an action. Dark mode fixed at the theme level (no hardcoded hex anywhere).
+
+Done when: no hardcoded colours, no fixed pixel widths that break below 380px, keyboard reachable primary flows, Lighthouse accessibility >= 95 on the main pages, and the motion pass reviewed against a screen recording.
+
+## 5. Wiring the frontend to the .NET API
+
+Contract: `VITE_API_BASE_URL`, no hardcoded host. Vite dev proxy `/api` -> API container, so cookies are first-party in dev.
+
+Auth: the refresh token lives only in the HttpOnly cookie the API sets on `/api/auth/verify` and rotates on `/api/auth/refresh`. The frontend keeps the access token in memory only (a module variable plus a React context), never in a cookie or localStorage, and calls `POST /api/auth/refresh` with `withCredentials: true` on app start and on a 401, then retries once. `POST /api/auth/logout` clears the cookie server-side. No JWT decoding in the browser at all: the app calls a new `GET /api/auth/me` (or reuses the verify response) and trusts server-provided permissions for showing/hiding UI; every check is still enforced server-side.
+
+Backend additions this needs: `GET /api/auth/me` (id, name, email, role, permissions), and a refresh-cookie `Path` that covers `/api/auth` only (already the case). CORS: `Cors:AllowedOrigins` already configurable; production sets the real origin, credentials stay on.
+
+Client: one `axiosClient` with a request interceptor (in-memory access token), a response interceptor that rejects properly (B1), one 401-refresh-retry path, and a typed error shape (`problem+json` `title`/`detail`/`traceId`). React Query becomes the single data layer (loaders and useEffect fetching removed), one query key convention, one error surface (snackbar + inline field errors).
+
+SignalR: replace `socket.io-client` with `@microsoft/signalr` against `/hubs/notifications`, `accessTokenFactory` from memory, automatic reconnect, one connection in context.
+
+Done when: login -> OTP -> dashboard works against the .NET API in the browser, a hard refresh keeps the session (refresh cookie), logout invalidates it, no token is readable by JS, and `grep -r "atob\|ACCESS_TOKEN\|VITE_SECRET_KEY" src/` returns nothing.
+
+## 6. docker-compose, all three
+
+Services: `postgres` (16-alpine, healthcheck, named volume), `api` (multi-stage .NET build, runs migrations on start, depends on healthy postgres), `web` (multi-stage Node build -> nginx serving the SPA with `try_files ... /index.html`, proxying `/api` and `/hubs` to `api` so the browser sees one origin and cookies are first-party). One `.env` feeds all three; no secret in the compose file. `docker compose up` must be the only command needed to get a working stack; `docker compose --profile dev up` gives bind mounts and hot reload.
+
+Done when: from a clean clone, `cp .env.example .env && docker compose up -d --build` yields a working login page at `http://localhost:8080`, and `docker compose down -v` leaves nothing behind.
+
+## 7. End-to-end test plan (headless Chromium, real stack)
+
+Stack under test: postgres container, API, frontend served by nginx, all from the compose file. Playwright drives Chromium.
+
+Scripts, in this order:
+1. Auth: register a user, approve as admin (seed admin), login, receive OTP (read from the API's dev OTP sink or the DB), verify, land on dashboard; assert no token is present in `document.cookie` or localStorage.
+2. Session: reload the page and stay logged in; assert exactly one `/api/auth/refresh` call rotated the cookie; logout; assert the refresh cookie is gone and a reload lands on login.
+3. Authorization: log in as a non-admin, assert admin routes are unreachable by URL and the API returns 403 when the request is forced.
+4. Rate limiting and lockout: 5 wrong passwords for account A, then the correct password for A is still refused (locked), while account B from the same IP logs in normally; 60+ rapid requests spread over different accounts from one IP eventually return 429 with Retry-After and no account is locked; a successful login before the threshold clears A's counter.
+5. Core domain flow: create a surgery (3 steps), add a team member, add equipment, submit, view it in the list and details.
+6. Notifications: second browser context performs an action; first context receives the SignalR notification without a reload.
+7. Error states: point the API at a bad host / stop the api container, assert the UI shows an error state and a retry, no white screen.
+8. Accessibility smoke: keyboard-only pass on login + create surgery, axe scan on 5 main pages with 0 critical issues.
+9. Visual check: screenshot each main page at 1440 and 390 wide, reviewed before sign-off.
+
+Done when: all scripts green in CI (docker compose up + `npx playwright test`), and the failure of any single script fails the build.
+
+## 8. Phases, done-when, verification
+
+| Phase | Work | Done when | Verified by |
+|---|---|---|---|
+| 0 | Merge backend hardening | main builds, rate limiting live | `dotnet build -c Release`; smoke run (already done) |
+| 1 | Repo restructure, README, .env, CI skeleton | both halves build from the new layout | `dotnet build`, `npm ci && npm run build`, `docker compose config` |
+| 2 | TypeScript batches 1-2 (foundation, auth) | typecheck clean for those folders | `npm run typecheck` |
+| 3 | Auth rewiring + axios/React Query layer | login/OTP/refresh/logout work against .NET | Playwright scripts 1-4 |
+| 4 | TS batches 3-5, dead code removal | 0 JS/JSX, lint clean | `npm run typecheck && npm run lint && npm run build` |
+| 5 | UI system + motion | design tokens only, a11y pass | Lighthouse a11y >= 95, screenshot review |
+| 6 | docker-compose all three | clean-clone one-command stack | compose up from clean clone, Playwright full run |
+| 7 | E2E + CI | all 9 scripts green in CI | GitHub Actions run |
+
+## 9. Audit reconciliation (frontend-audit/ in surgery-website)
+
+Taking on as-is (still true in the code I read):
+- S2 client-side authorization + wrong `userRole` guard, S3 `isAuthorizedToRate` always truthy, S5 hardcoded `localhost:4000`, S6 activation token in query string, S7 email in query string, S8 OTP page trusting `?email=` and the plaintext OTP echo, S9 unvalidated notification links and base64 image handling, S11 Socket.IO auth/rooms, S12 no CSP/no logout invalidation, S13 account deletion without re-auth.
+- B1 axios interceptor swallowing non-401 errors (confirmed at `axiosClient.js`), B2-B12 all still present, plus the high list (duplicate sockets, broken Drawer links, RatingSection, UsersPage, PendingUsers, AuditTrailTable, ReportPanel, EditAffiliation, roles pages, convertImage, darkmode, OTPInput, `authorizeUser` `>= 0`).
+- B8 duplicate routers (Toolpad + React Router): handled by dropping Toolpad in phase 5.
+- Dependency and deployment findings in 03: alpha/beta packages, missing lockfile hygiene, SPA rewrite, lazy routes, CI, README.
+
+Already fixed or no longer true:
+- S1 (backend JWT secret in the bundle): fixed. `decodeToken.ts` now uses `jwt-decode` with no secret, `jose` and `VITE_SECRET_KEY` are gone from the code and `.env.example`.
+- "No TypeScript" and "React 18": outdated. tsconfigs, `main.tsx` and React 19.3.1 are in place; only the file conversion is missing.
+- Unused/alpha deps named in 03 (`@mui/joy`, `@mui/base`, `@base-ui-components/react`, `chartjs`, `jwt-decode`, `prop-types`): already removed from `package.json`.
+- Package name `laravel_auth`: already renamed to `surgical-logbook-frontend`.
+- S4 (token in a JS cookie): still true in code but moot once section 5 lands; the fix is the rewiring, not a cookie flag change.
+
+Dropping, with reasons:
+- "Rotate the backend JWT_SECRET" (S1): there is no client-side verification left, and the key is environment-supplied. Rotating is an ops step for him, not a code change; noted in the README instead.
+- HIPAA/GDPR compliance review (S10): out of scope for this build and not something I can certify. I will do the code-side parts (no PII in console logs, no tokens in logs, audit trail kept) and say plainly in the README that a compliance review is his to arrange.
+- Migrating the Node `backend/` folder: it is replaced by .NET; nothing to fix there.
+- Adopting a shared types package between halves: nice, but the DTOs are stable enough that generated types would be more machinery than value now. Revisit after the API settles.
+
+Contradictions found between the audit and the code:
+- The audit says "no TypeScript"; a commit landed today that adds TS tooling but converts nothing. Both statements are half true: no `.ts` code of substance, but the build is TS-ready.
+- The audit describes React 18; `package.json` has React 19.3.1. The audit's advice about React 18 patterns (e.g. Toolpad compatibility) may not hold.
+- The audit says deps are not installed and no build was run; that is still the case, so B-series findings remain static-review findings. First action in phase 2 is `npm ci && npm run typecheck && npm run lint && npm run build` to turn them into facts.
