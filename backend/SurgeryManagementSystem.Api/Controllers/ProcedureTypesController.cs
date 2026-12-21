@@ -27,19 +27,13 @@ public class ProcedureTypesController(IProcedureTypeService procedureTypeService
     ) => Ok(await procedureTypeService.GetByIdAsync(procedureTypeId, ct));
 
     [HttpPost, Authorize(Policy = PermissionCodes.ProcedureTypesManage)]
-    public async Task<ActionResult<ProcedureTypeCreatedResponse>> Create(
+    public async Task<ActionResult<ProcedureTypeDto>> Create(
         [FromBody] CreateProcedureTypeDto dto,
         CancellationToken ct
     )
     {
         ProcedureTypeDto created = await procedureTypeService.CreateAsync(dto, ct);
-        var response = new ProcedureTypeCreatedResponse("Procedure type created.", created);
-
-        return CreatedAtAction(
-            nameof(GetById),
-            new { procedureTypeId = created.Id },
-            response
-        );
+        return CreatedAtAction(nameof(GetById), new { procedureTypeId = created.Id }, created);
     }
 
     [HttpPut("{procedureTypeId:int}"), Authorize(Policy = PermissionCodes.ProcedureTypesManage)]

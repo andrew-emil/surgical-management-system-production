@@ -38,9 +38,3 @@ public record UpdateProcedureTypeDto
     [MaxLength(20)]
     public string? StandardCptCode { get; init; }
 }
-
-/// <summary>
-/// The created row plus the confirmation message the procedure-type form shows, so a 201 answers
-/// both the API contract and the existing screen.
-/// </summary>
-public record ProcedureTypeCreatedResponse(string Message, ProcedureTypeDto ProcedureType);
