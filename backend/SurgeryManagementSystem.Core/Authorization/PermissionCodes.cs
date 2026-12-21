@@ -10,6 +10,7 @@ public static class PermissionCodes
     public const string EquipmentsManage = "equipments.manage";
     public const string NotificationsManage = "notifications.manage";
     public const string UsersApprove = "users.approve";
+    public const string ProcedureTypesManage = "proceduretypes.manage";
 
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
@@ -19,5 +20,6 @@ public static class PermissionCodes
         new(EquipmentsManage, "Manage surgical equipments", "Equipments"),
         new(NotificationsManage, "Send and manage notifications", "Notifications"),
         new(UsersApprove, "Approve or reject newly registered accounts", "Users"),
+        new(ProcedureTypesManage, "Create, update and delete procedure types", "Procedure types"),
     ];
 }
