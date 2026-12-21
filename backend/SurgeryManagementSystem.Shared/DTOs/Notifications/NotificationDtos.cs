@@ -20,6 +20,8 @@ public record UserNotificationsResponseDto(
     int UnreadCount
 );
 
+public record UnreadCountDto(int UnreadCount);
+
 public record CreateNotificationDto
 {
     [Required]

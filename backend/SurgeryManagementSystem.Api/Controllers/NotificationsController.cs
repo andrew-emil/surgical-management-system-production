@@ -41,6 +41,17 @@ public class NotificationsController(INotificationService notificationService) :
         return Accepted(new { message = "Notification queued for delivery" });
     }
 
+    [HttpGet("unread-count")]
+    public async Task<ActionResult<UnreadCountDto>> GetUnreadCount(CancellationToken ct) =>
+        Ok(new UnreadCountDto(await notificationService.GetUnreadCountAsync(GetCurrentUserId(), ct)));
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await notificationService.DeleteAsync(id, GetCurrentUserId(), ct);
+        return NoContent();
+    }
+
     [HttpPatch("{id:guid}/read")]
     public async Task<IActionResult> MarkAsRead(Guid id, CancellationToken ct)
     {
