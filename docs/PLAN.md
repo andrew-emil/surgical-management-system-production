@@ -685,3 +685,27 @@ accountStatus, lastLoginAt }`. The screen currently calls `/admin/users?page=1` 
 `{ users, pagination: { currentPage, pages, total } }` with snake_case names, so every field it draws
 is wrong as well as the URL. Its Promote/Delegate buttons map to `PATCH /api/users/{id}/role`; the
 delegate dialog needs `GET /api/roles/{id}/children`.
+
+### Users screen rewired, and keyboard flow 3 passes
+
+`/admin/users` now reads `GET /api/users/list?page&pageSize` and draws it through `DataTable`:
+Name, Email, Role, Affiliation, Department, Status, Last login. The load failure is the table's own
+error state with a Retry button, not a snackbar that disappears; the snackbar is only for the result
+of an action. The pager renders only when there is more than one page of real rows, so zero rows
+never gets a control that can only fail.
+
+The old Promote/Delegate pair is gone. The API has exactly one role-change surface,
+`PATCH /api/users/{id}/role` with `{ roleId }`, and the list item carries `roleName` but no role id,
+so both buttons were guessing at endpoints that do not exist (`/admin/promote/{id}`,
+`/admin/delegate/{id}/{roleId}`, `/roles/get-children/{id}`). Each row has a role select fed by
+`GET /api/roles` instead, and the server refuses a self-change with "You cannot change your own
+role", which the snackbar shows as the error.
+
+Verified against the seeded database: 6 rows, real names, affiliations, departments, statuses and
+last-login dates; screenshot `docs/screens/phase5/rewire/users-rewired.png`.
+
+Keyboard flow 3 now passes: from a cold page, Tab reaches the role select of a user other than the
+signed-in admin, Enter opens it, arrow keys and Enter choose "Senior Resident", `PATCH
+/api/users/759abe2d.../role` returns 200, the row shows the new role and the snackbar reads "Hala
+Sabry is now Senior Resident." No pointer events. Screenshot
+`docs/screens/phase5/rewire/users-role-changed.png`.
