@@ -8,6 +8,7 @@ import {
 	Skeleton,
 } from "@mui/material";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import axiosClient from "../../axiosClient";
 import {
@@ -41,7 +42,10 @@ interface EditAffiliationProps {
 	affiliationId?: string | null;
 }
 
-const EditAffiliation = ({ affiliationId }: EditAffiliationProps = {}) => {
+const EditAffiliation = ({ affiliationId: affiliationIdProp }: EditAffiliationProps = {}) => {
+	// The router mounts this page bare; the id comes from the query the list navigates to.
+	const [searchParams] = useSearchParams();
+	const affiliationId = affiliationIdProp ?? searchParams.get("id");
 	const [error, setError] = useState<string | null>(null);
 	const [message, setMessage] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -65,7 +69,7 @@ const EditAffiliation = ({ affiliationId }: EditAffiliationProps = {}) => {
 		const fetchAffiliationData = async () => {
 			try {
 				const { data } = await axiosClient.get<AffiliationDetail>(
-					`/affiliation/${affiliationId}`
+					`/affiliations/${affiliationId}`
 				);
 				if (!active) return;
 
@@ -98,18 +102,18 @@ const EditAffiliation = ({ affiliationId }: EditAffiliationProps = {}) => {
 		setMessage(null);
 
 		try {
-			const { data } = await axiosClient.patch<{ message?: string }>(
-				"affiliation",
+			// PUT /api/affiliations/{id} with the live UpdateAffiliationDto field names.
+			const { data } = await axiosClient.put<{ name?: string }>(
+				`/affiliations/${affiliationId}`,
 				{
-					id: affiliationId,
 					name: nameRef.current?.value ?? "",
-					country: countryRef.current?.value ?? "",
-					city: cityRef.current?.value ?? "",
+					institutionType: selectedType,
 					address: addressRef.current?.value ?? "",
-					institution_type: selectedType,
+					city: cityRef.current?.value ?? "",
+					country: countryRef.current?.value ?? "",
 				}
 			);
-			setMessage(data.message ?? "Affiliation updated");
+			setMessage(`Saved. ${data?.name ?? "The affiliation"} is up to date.`);
 		} catch (caught) {
 			setError(getApiMessage(caught, "The affiliation could not be updated."));
 		} finally {

@@ -805,3 +805,18 @@ Signup, VerifyOtp, PasswordReset, Insert, Update, Delete, Approve, Reject, Expor
 Verified: 20 rows on arrival with real entries (admin@example.com, Login, User · cbf56daa,
 127.0.0.1), pager over 110 records / 22 pages, and filtering by Login re-issues
 `GET /api/audit?page=1&pageSize=20&action=Login` (`docs/screens/phase5/rewire/audit-rewired.png`).
+
+### Affiliation details and edit rewired
+
+Both screens took their id from a prop the router never passes, and both used the singular
+`/affiliation/{id}`. They read `?id=` now and call the live `GET /api/affiliations/{id}`.
+
+- Details: shows the real affiliation - Cairo University Hospitals (Kasr Al-Ainy), Hospital,
+  Al-Manial St, Cairo, Egypt, with its four departments. Its team-performance block called
+  `/admin/dashboard/team-performance/{id}`, which has no endpoint, so that block now says team
+  performance has no API behind it yet instead of drawing an empty table
+  (`docs/screens/phase5/rewire/affiliation-details.png`).
+- Edit: loads the row (name field reads Cairo University Hospitals (Kasr Al-Ainy), `GET
+  /api/affiliations/1` 200) and saves with `PUT /api/affiliations/1` (200) using the live
+  `UpdateAffiliationDto` field names, reporting "Saved. Cairo University Hospitals (Kasr Al-Ainy) is
+  up to date." (`docs/screens/phase5/rewire/affiliation-edit.png`).

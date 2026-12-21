@@ -25,7 +25,7 @@ import {
 } from "@mui/material";
 import { Add, Delete, Edit } from "@mui/icons-material";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import axiosClient from "./../../axiosClient";
 import { getApiMessage } from "../../types/errors";
@@ -37,11 +37,13 @@ interface DepartmentRow {
 }
 
 interface AffiliationDetail {
+	id?: number;
 	name?: string;
-	institution_type?: string;
+	institutionType?: string;
 	address?: string;
 	city?: string;
 	country?: string;
+	logoUrl?: string | null;
 	departments?: DepartmentRow[];
 }
 
@@ -55,8 +57,11 @@ interface AffiliationDetailsProps {
 	affiliationId?: string | null;
 }
 
-const AffiliationDetails = ({ affiliationId }: AffiliationDetailsProps = {}) => {
+const AffiliationDetails = ({ affiliationId: affiliationIdProp }: AffiliationDetailsProps = {}) => {
 	const navigate = useNavigate();
+	// The router mounts this page bare, so the id comes from the query the list navigates to.
+	const [searchParams] = useSearchParams();
+	const affiliationId = affiliationIdProp ?? searchParams.get("id");
 	const [affiliation, setAffiliation] = useState<AffiliationDetail | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [buttonLoading, setButtonLoading] = useState(false);
@@ -74,16 +79,16 @@ const AffiliationDetails = ({ affiliationId }: AffiliationDetailsProps = {}) => 
 
 		const fetchAllData = async () => {
 			try {
-				const [affiliationResponse, performanceResponse] = await Promise.all([
-					axiosClient.get<AffiliationDetail>(`affiliation/${affiliationId}`),
-					axiosClient.get<{ teams?: TeamPerformanceRow[] }>(
-						`admin/dashboard/team-performance/${affiliationId}`
-					),
-				]);
+				// GET /api/affiliations/{id} is the live surface (departments included).
+				// /admin/dashboard/team-performance/{id} has no endpoint in the .NET API, so there is
+				// no team data to load: the section below says so instead of showing an empty table.
+				const { data } = await axiosClient.get<AffiliationDetail>(
+					`/affiliations/${affiliationId}`
+				);
 
 				if (!active) return;
-				setAffiliation(affiliationResponse.data);
-				setTeams(performanceResponse.data.teams ?? []);
+				setAffiliation(data);
+				setTeams([]);
 			} catch (caught) {
 				if (active)
 					setError(
@@ -173,7 +178,7 @@ const AffiliationDetails = ({ affiliationId }: AffiliationDetailsProps = {}) => 
 							{affiliation.name}
 						</Typography>
 						<Chip
-							label={affiliation.institution_type}
+							label={affiliation.institutionType}
 							color="primary"
 							variant="outlined"
 						/>
@@ -285,7 +290,7 @@ const AffiliationDetails = ({ affiliationId }: AffiliationDetailsProps = {}) => 
 
 					{teams.length === 0 && (
 						<Typography variant="body1" sx={{ mt: 2, textAlign: "center" }}>
-							No performance data available
+							Team performance has no API behind it yet, so there is nothing to show here.
 						</Typography>
 					)}
 				</CardContent>
