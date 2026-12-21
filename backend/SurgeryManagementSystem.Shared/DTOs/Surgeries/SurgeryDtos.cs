@@ -214,3 +214,25 @@ public record DecideParticipationRequestDto
     public bool Approve { get; init; }
     public string? RejectionReason { get; init; }
 }
+
+public record RatingDto(
+    Guid Id,
+    Guid ReviewerId,
+    string ReviewerName,
+    short Stars,
+    string? Comment,
+    DateTimeOffset CreatedAt
+);
+
+/// <summary>POST /api/surgeries/{id}/ratings.</summary>
+public record CreateRatingDto
+{
+    public short Stars { get; init; }
+    public string? Comment { get; init; }
+}
+
+/// <summary>PUT /api/surgeries/{id}/equipment: the whole set, replaced.</summary>
+public record ReplaceSurgeryEquipmentDto
+{
+    public IReadOnlyList<SurgeryEquipmentInputDto>? Items { get; init; }
+}

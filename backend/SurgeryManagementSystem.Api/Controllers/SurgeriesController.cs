@@ -111,6 +111,26 @@ public class SurgeriesController(ISurgeryService surgeryService) : ControllerBas
             )
         );
 
+    [HttpGet("{surgeryId:guid}/ratings")]
+    public async Task<ActionResult<IReadOnlyList<RatingDto>>> ListRatings(
+        Guid surgeryId,
+        CancellationToken ct = default
+    ) => Ok(await surgeryService.ListRatingsAsync(GetCurrentUserId(), surgeryId, ct));
+
+    [HttpPost("{surgeryId:guid}/ratings")]
+    public async Task<ActionResult<SurgeryDetailDto>> AddRating(
+        Guid surgeryId,
+        [FromBody] CreateRatingDto dto,
+        CancellationToken ct = default
+    ) => Ok(await surgeryService.AddRatingAsync(GetCurrentUserId(), surgeryId, dto, ct));
+
+    [HttpPut("{surgeryId:guid}/equipment")]
+    public async Task<ActionResult<SurgeryDetailDto>> ReplaceEquipment(
+        Guid surgeryId,
+        [FromBody] ReplaceSurgeryEquipmentDto dto,
+        CancellationToken ct = default
+    ) => Ok(await surgeryService.ReplaceEquipmentAsync(GetCurrentUserId(), surgeryId, dto, ct));
+
     [HttpGet("open-slots")]
     public async Task<ActionResult<PagedResult<SurgerySummaryDto>>> OpenSlots(
         [FromQuery] int page = 1,

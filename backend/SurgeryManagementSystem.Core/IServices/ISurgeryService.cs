@@ -67,6 +67,26 @@ public interface ISurgeryService
         CancellationToken ct = default
     );
 
+    Task<IReadOnlyList<RatingDto>> ListRatingsAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CancellationToken ct = default
+    );
+
+    Task<SurgeryDetailDto> AddRatingAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CreateRatingDto dto,
+        CancellationToken ct = default
+    );
+
+    Task<SurgeryDetailDto> ReplaceEquipmentAsync(
+        Guid callerId,
+        Guid surgeryId,
+        ReplaceSurgeryEquipmentDto dto,
+        CancellationToken ct = default
+    );
+
     Task<PagedResult<SurgerySummaryDto>> OpenSlotsAsync(
         Guid callerId,
         int page,

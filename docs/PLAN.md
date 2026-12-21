@@ -1012,3 +1012,18 @@ Request sequence, run in this order against the local API and PostgreSQL:
 - a request on a second surgery, rejected with no reason: 400 "A rejection needs a reason." With a
   reason: 200 `Rejected` and the reason stored.
 - the audit trail carries `Insert`, `Approve`, `Insert`, `Reject` for `SurgeryParticipationRequest`.
+
+### Rows 5-6 delivered: ratings and equipment
+
+Endpoints live: `GET|POST /api/surgeries/{id}/ratings`, `PUT /api/surgeries/{id}/equipment`.
+
+Request sequence:
+
+- rating a surgery that has not finished: 409 "Only a completed surgery can be rated."
+- after its outcome: rating 5 stars, 200, and the surgery reads `averageRating: 5`, `ratingCount: 1`.
+- the same reviewer rates again: 409 "You have already rated this surgery."
+- 9 stars: 400 "Stars must be between 1 and 5."
+- the ratings list returns the reviewer's name, stars and comment.
+- `PUT .../equipment` with one item, quantity 2: 200 and the surgery's equipment reads
+  `[{"surgicalEquipmentId":1,"name":"Laparoscopy Tower","quantity":2}]`.
+- an unknown equipment id: 400 "One of the equipment ids does not exist."

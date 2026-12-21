@@ -469,6 +469,144 @@ public class SurgeryService(
         return await GetAsync(callerId, surgery.Id, ct);
     }
 
+
+    public async Task<IReadOnlyList<RatingDto>> ListRatingsAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CancellationToken ct = default
+    )
+    {
+        IQueryable<Surgery> visible = await VisibleQueryAsync(callerId, ct);
+        bool exists = await visible.AnyAsync(s => s.Id == surgeryId, ct);
+        if (!exists)
+            throw new NotFoundException("Surgery not found.");
+
+        return await unitOfWork
+            .Repository<SurgeryRating>()
+            .Query()
+            .AsNoTracking()
+            .Where(r => r.SurgeryId == surgeryId)
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => new RatingDto(
+                r.Id,
+                r.ReviewerId,
+                r.Reviewer.FirstName + " " + r.Reviewer.LastName,
+                r.Stars,
+                r.Comment,
+                r.CreatedAt
+            ))
+            .ToListAsync(ct);
+    }
+
+    public async Task<SurgeryDetailDto> AddRatingAsync(
+        Guid callerId,
+        Guid surgeryId,
+        CreateRatingDto dto,
+        CancellationToken ct = default
+    )
+    {
+        if (dto.Stars is < 1 or > 5)
+            throw new BadRequestException("Stars must be between 1 and 5.");
+
+        IQueryable<Surgery> visible = await VisibleQueryAsync(callerId, ct);
+        Surgery surgery =
+            await visible.FirstOrDefaultAsync(s => s.Id == surgeryId, ct)
+            ?? throw new NotFoundException("Surgery not found.");
+
+        if (surgery.Status != SurgeryStatus.Completed)
+            throw new ConflictException("Only a completed surgery can be rated.");
+
+        bool alreadyRated = await unitOfWork
+            .Repository<SurgeryRating>()
+            .Query()
+            .AnyAsync(r => r.SurgeryId == surgeryId && r.ReviewerId == callerId, ct);
+        if (alreadyRated)
+            throw new ConflictException("You have already rated this surgery.");
+
+        await unitOfWork
+            .Repository<SurgeryRating>()
+            .AddAsync(
+                new SurgeryRating
+                {
+                    Id = Guid.NewGuid(),
+                    SurgeryId = surgeryId,
+                    ReviewerId = callerId,
+                    Stars = dto.Stars,
+                    Comment = dto.Comment,
+                }
+            );
+        await unitOfWork.CompleteAsync();
+
+        // The average is denormalised on the surgery so the list and the details screen agree.
+        var stars = await unitOfWork
+            .Repository<SurgeryRating>()
+            .Query()
+            .Where(r => r.SurgeryId == surgeryId)
+            .Select(r => (int)r.Stars)
+            .ToListAsync(ct);
+
+        surgery = await unitOfWork
+            .Repository<Surgery>()
+            .Query()
+            .FirstAsync(s => s.Id == surgeryId, ct);
+        surgery.RatingCount = stars.Count;
+        surgery.AverageRating = stars.Count == 0 ? 0 : Math.Round((decimal)stars.Average(), 2);
+        unitOfWork.Repository<Surgery>().Update(surgery);
+        await unitOfWork.CompleteAsync();
+
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Insert,
+                nameof(SurgeryRating),
+                surgeryId.ToString(),
+                NewValues: new { dto.Stars, dto.Comment },
+                ActorUserId: callerId
+            ),
+            ct
+        );
+
+        return await GetAsync(callerId, surgeryId, ct);
+    }
+
+    public async Task<SurgeryDetailDto> ReplaceEquipmentAsync(
+        Guid callerId,
+        Guid surgeryId,
+        ReplaceSurgeryEquipmentDto dto,
+        CancellationToken ct = default
+    )
+    {
+        Surgery surgery = await LoadForWriteAsync(callerId, surgeryId, ct);
+
+        if (surgery.Status == SurgeryStatus.Completed)
+            throw new ConflictException("A completed surgery cannot be edited.");
+
+        await ReplaceEquipmentAsync(surgery, dto.Items, ct);
+        unitOfWork.Repository<Surgery>().Update(surgery);
+        await unitOfWork.CompleteAsync();
+
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Update,
+                nameof(Surgery),
+                surgery.Id.ToString(),
+                NewValues: new
+                {
+                    Equipment = surgery
+                        .EquipmentAssignments.Select(e => new
+                        {
+                            e.SurgicalEquipmentId,
+                            e.Quantity,
+                        })
+                        .ToList(),
+                },
+                ActorUserId: callerId
+            ),
+            ct
+        );
+
+        return await GetAsync(callerId, surgery.Id, ct);
+    }
+
     /// <summary>Anyone with surgeries.manage may create; otherwise the caller must be the lead.</summary>
     private async Task EnsureCanCreateAsync(Guid callerId, Guid leadSurgeonId, CancellationToken ct)
     {
