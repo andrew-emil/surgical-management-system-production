@@ -829,3 +829,35 @@ in the .NET API at all - no controller action mentions export, and `grep` over
 position as the surgery family: it cannot be rewired onto an endpoint that does not exist, and the
 export format (CSV/PDF/XLSX) is a backend decision with its own shape, not a URL swap. Left on its
 old path deliberately, and named here rather than ticked.
+
+### Piece 5 close-out: what is live, what is blocked, and why
+
+Live and proven against a running API and the seeded database, each with its screenshot in
+`docs/screens/phase5/rewire/`:
+
+| Screen | Live call | Proof |
+| --- | --- | --- |
+| Dashboard cards | `GET /api/dashboard/counts` | cards read 4 / 3 / 1, API answers 4 / 1 / 3 |
+| Dashboard charts | `GET /api/dashboard/success-rates`, `/complication-trends` | both 200, both empty because the database holds 0 surgeries |
+| Users | `GET /api/users/list`, `PATCH /api/users/{id}/role` | 6 real rows; keyboard flow 3 changes a role, PATCH 200 |
+| Roles | `GET /api/roles` | 4 roles with levels 0-3 and parents |
+| Role edit | `GET /api/roles/{id}`, `PUT /api/roles/{id}` | loads role 3, save returns 200 |
+| Affiliations | `GET /api/affiliations`, `DELETE /api/affiliations/{id}` | 3 rows; create + delete round-trip on a throwaway row, 404 after |
+| Affiliation create | `POST /api/affiliations` | 201, row appears in the list |
+| Affiliation details | `GET /api/affiliations/{id}` | real row with its four departments |
+| Affiliation edit | `GET|PUT /api/affiliations/{id}` | loads id 1, PUT 200, screen confirms |
+| Audit trail | `GET /api/audit` | 20 real rows, pager over 110, action filter re-issues the call |
+| Notifications | `GET /api/notifications` | drawer's duplicate 404 removed, one live source |
+
+Blocked, named rather than ticked, because the API surface does not exist:
+
+- The surgery family - list, create, edit, details, post-surgery, open slots, participation
+  requests, equipment. No `SurgeriesController`, no `SurgeryService`; the entities and EF
+  configurations exist. Section 12 already puts these in phase 4.6.
+- Reports - `GET /admin/export` has no equivalent; there is no export route in the API at all.
+- Team performance on the affiliation details screen - `/admin/dashboard/team-performance/{id}` has
+  no equivalent; the block says so on screen.
+
+Known defect not yet fixed: the role edit screen cannot change a role's training requirements
+correctly for roles that have none (the form starts empty and the API's requirement input is only
+written when the user adds a row). Recorded here rather than discovered later.
