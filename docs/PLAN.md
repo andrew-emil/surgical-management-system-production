@@ -1199,3 +1199,40 @@ rather than done quietly.
   is not done yet.
 - The admin area keeps its own shell (AppShell) rather than the main drawer; it was restyled with
   the same tokens, but the two shells are still two pieces of chrome.
+
+### Post-surgery: stating that there were no complications
+
+The complications field was free text split on commas, so a doctor who typed "None" stored a
+complication literally named None, and the dashboard drew a None bar beside the real ones. The form
+now has a **No complications** checkbox: ticking it clears and disables the field and sends an empty
+list, and the helper text says the case is saved with none recorded.
+
+Records already stored with the literal "None" are left alone. An outcome is written once (a second
+POST answers 409), so there is no edit path that would silently rewrite history; the old row keeps
+its value and its bar until someone corrects it deliberately. If the owner wants that row cleaned,
+it is a one-off data fix, not a code change.
+
+A behaviour bug was found and fixed while testing this control: the screen read the surgery id with
+`Number.parseInt`, which turned the Guid `fcc25f35-…` into `1`, so every outcome was posted to
+`/surgeries/1/outcome` and answered 404. The id is kept as the string it is.
+
+### The shell: header and drawer as one system
+
+Both pieces share one brand lockup (a 32px primary tile with the hospital mark and the wordmark),
+one 64px height, one hairline and one token scale.
+
+- Header: the lockup is the link home, the search is a pill that shrinks at xs, and a hairline
+  separates the search from the notification and theme controls.
+- Drawer: the nine links are grouped into Workspace / Team / Admin with a 12px uppercase label;
+  rows are 44px rounded items; the current section is marked with a primary wash, a primary icon
+  and a 3px bar on the rail edge; the footer carries the signed-in person and the one control that
+  opens and closes the rail in both states.
+- Opening the rail pushes the page rather than covering it: the rail width is published as a CSS
+  variable and the page pads itself by it.
+
+Rejected on the way: a floating pill header with its own shadow (competed with the cards), an
+icon-only rail with tooltips as the default (loses the section names), a primary-coloured drawer
+panel (made the accent mean nothing), and hover flyouts on the collapsed rail (a second navigation
+pattern for the same links).
+
+Screenshots before and after, light and dark, 1440 and 390, are in `docs/screens/shell-redesign/`.
