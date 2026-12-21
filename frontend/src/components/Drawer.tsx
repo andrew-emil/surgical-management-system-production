@@ -396,11 +396,14 @@ export default function MiniDrawer() {
 	const [userSurgeries, setUserSurgeries] = React.useState<SurgeryOption[]>([]);
 	React.useEffect(() => {
 		const fetchData = async () => {
-			const response = await axiosClient.get("/surgery", {
+			const response = await axiosClient.get("/surgeries", {
 				withCredentials: true,
 			});
 			const { data } = response;
-			setUserSurgeries((data as { surgeries?: SurgeryOption[] }).surgeries ?? []);
+			// GET /api/surgeries answers a paged list; the drawer's search reads title and id.
+			const rows =
+				(data as { items?: Array<{ id: string; title: string }> }).items ?? [];
+			setUserSurgeries(rows.map((row) => ({ id: row.id, name: row.title })));
 		};
 		fetchData();
 	}, []);

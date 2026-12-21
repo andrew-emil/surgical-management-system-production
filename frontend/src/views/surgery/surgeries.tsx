@@ -39,16 +39,6 @@ interface SurgeryRow {
 	time?: string;
 }
 
-interface SurgeryListResponse {
-	surgeries?: Array<{
-		id: string;
-		name?: string;
-		date?: string;
-		cptCode?: string;
-		icdCode?: string;
-		time?: string;
-	}>;
-}
 
 interface HeadCell {
 	id: keyof SurgeryRow;
@@ -199,19 +189,29 @@ export default function Surgeries() {
 
 		const fetchData = async () => {
 			try {
-				const { data } = await axiosClient.get<SurgeryListResponse>(
-					"/surgery/surgeries"
-				);
+				// GET /api/surgeries?mine=true; the row is mapped to what this table draws.
+				const { data } = await axiosClient.get<{
+					items?: Array<{
+						id: string;
+						title: string;
+						scheduledStartAt: string;
+						cptCode: string;
+						icdCode: string;
+					}>;
+				}>("/surgeries", { params: { mine: true, pageSize: 100 } });
 
 				if (!active) return;
 				setRows(
-					(data.surgeries ?? []).map((surgery) => ({
+					(data.items ?? []).map((surgery) => ({
 						id: surgery.id,
-						name: surgery.name,
-						date: surgery.date,
+						name: surgery.title,
+						date: surgery.scheduledStartAt,
 						cptCode: surgery.cptCode,
 						icdCode: surgery.icdCode,
-						time: surgery.time,
+						time: new Date(surgery.scheduledStartAt).toLocaleTimeString([], {
+							hour: "2-digit",
+							minute: "2-digit",
+						}),
 					}))
 				);
 			} catch (caught) {
@@ -234,7 +234,7 @@ export default function Surgeries() {
 
 		for (const id of ids) {
 			try {
-				await axiosClient.delete(`/surgery/${id}`);
+				await axiosClient.delete(`/surgeries/${id}`);
 			} catch (caught) {
 				setError(getApiMessage(caught, "A surgery could not be deleted."));
 			}

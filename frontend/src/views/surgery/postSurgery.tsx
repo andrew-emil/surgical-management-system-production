@@ -66,18 +66,24 @@ export default function PostSurgery() {
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 
+		// POST /api/surgeries/{id}/outcome. The surgery id lives in the path now, and complications
+		// are a list; the old payload sent one comma-separated string.
 		const payload = {
-			surgeryId: id,
 			surgicalTimeMinutes: Number(formData.surgicalTimeMinutes),
-			outcome: formData.outcome || undefined,
-			complications: formData.complications || undefined,
-			dischargeStatus: formData.dischargeStatus || undefined,
+			outcome: formData.outcome || "Success",
+			dischargeStatus: formData.dischargeStatus || "Discharged",
+			complications: formData.complications
+				? String(formData.complications)
+						.split(",")
+						.map((entry) => entry.trim())
+						.filter(Boolean)
+				: [],
 			caseNotes: formData.caseNotes || undefined,
 		};
 
 		setLoading(true);
 		axiosClient
-			.post("/surgery/post-surgery", payload)
+			.post(`/surgeries/${id}/outcome`, payload)
 			.then(() => {
 				setRedirect(true);
 			})
