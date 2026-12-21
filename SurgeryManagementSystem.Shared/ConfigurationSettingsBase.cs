@@ -10,4 +10,9 @@ public abstract class ConfigurationSettingsBase(IConfiguration configuration, st
 
     protected int GetInt(string key, int defaultValue = 0) =>
         Section.GetValue<int?>(key) ?? defaultValue;
+
+    protected bool GetBool(string key, bool defaultValue = false) =>
+        Section.GetValue<bool?>(key) ?? defaultValue;
+
+    protected string[] GetStringArray(string key) => Section.GetSection(key).Get<string[]>() ?? [];
 }
