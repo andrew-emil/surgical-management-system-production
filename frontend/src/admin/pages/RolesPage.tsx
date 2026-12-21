@@ -1,190 +1,162 @@
-import { useEffect, useState } from "react";
-import {
-	Box,
-	Button,
-	Container,
-	IconButton,
-	Paper,
-	Skeleton,
-	Table,
-	TableBody,
-	TableCell,
-	TableContainer,
-	TableHead,
-	TableRow,
-	Typography,
-} from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Box, Button, Container, IconButton, Snackbar } from "@mui/material";
 import { Add, Delete, Edit } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 
-import { PageHeader } from "../../components/layout";
+import { DataTable, PageHeader, type DataTableColumn } from "../../components/layout";
 import axiosClient from "../../axiosClient";
 import { getApiMessage } from "../../types/errors";
 
-/** The role shape the old Node API returned. */
-interface RoleRequirementRow {
-	id: number;
-	procedure?: { name?: string; category?: string };
-	requiredCount?: number;
-}
-
+/** GET /api/roles item (RoleResponseDto), as far as this screen needs it. */
 interface RoleRow {
 	id: number;
-	name?: string;
-	parent?: { name?: string } | null;
-	requirements?: RoleRequirementRow[];
+	name: string;
+	description?: string | null;
+	hierarchyLevel?: number;
+	isSystemRole?: boolean;
+	parent?: { id: number; name: string } | null;
+	trainingRequirements?: Array<{ id: number; procedureName: string; requiredCount: number }>;
 }
 
-interface RolesResponse {
-	data?: RoleRow[];
-}
-
-/** The admin shell passes its own navigate and selection; the router mounts the page bare. */
+/** The admin shell may pass its own navigate; the router mounts the page bare. */
 interface RolesPageProps {
 	navigate?: (path: string) => void;
 	setSelectedRoleId?: (id: string) => void;
 }
 
-const RolesPage = ({ navigate: navigateProp, setSelectedRoleId }: RolesPageProps = {}) => {
+const RolesPage = ({ navigate: navigateProp }: RolesPageProps = {}) => {
 	const routerNavigate = useNavigate();
 	const navigate = navigateProp ?? ((path: string) => routerNavigate(path));
-	const [loading, setLoading] = useState(true);
 	const [roles, setRoles] = useState<RoleRow[]>([]);
-	const [error, setError] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [deletingId, setDeletingId] = useState<number | null>(null);
+	const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(
+		null
+	);
 
-	useEffect(() => {
-		let active = true;
-
-		const fetchData = async () => {
-			try {
-				const { data } = await axiosClient.get<RolesResponse>("roles");
-				if (active) setRoles(data.data ?? []);
-			} catch (caught) {
-				if (active)
-					setError(getApiMessage(caught, "The roles could not be loaded."));
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchData();
-
-		return () => {
-			active = false;
-		};
+	const load = useCallback(async () => {
+		setLoading(true);
+		setLoadError(null);
+		try {
+			// The API answers a bare array; the old code read `data.data` and drew nothing.
+			const { data } = await axiosClient.get<RoleRow[] | { data?: RoleRow[] }>("/roles");
+			setRoles(Array.isArray(data) ? data : (data.data ?? []));
+		} catch (caught) {
+			setLoadError(getApiMessage(caught, "The roles could not be loaded."));
+			setRoles([]);
+		} finally {
+			setLoading(false);
+		}
 	}, []);
 
-	const handleDeleteRole = async (roleId: number) => {
+	useEffect(() => {
+		void load();
+	}, [load]);
+
+	const handleDelete = async (role: RoleRow) => {
+		setDeletingId(role.id);
 		try {
-			await axiosClient.delete(`/roles/${roleId}`);
-			setRoles((prev) => prev.filter((role) => role.id !== roleId));
+			await axiosClient.delete(`/roles/${role.id}`);
+			setToast({ message: `${role.name} was deleted.`, severity: "success" });
+			await load();
 		} catch (caught) {
-			setError(getApiMessage(caught, "The role could not be deleted."));
+			setToast({
+				message: getApiMessage(caught, "The role could not be deleted."),
+				severity: "error",
+			});
+		} finally {
+			setDeletingId(null);
 		}
 	};
 
-	if (loading) {
-		return (
-			<Container>
-				{Array(5)
-					.fill(0)
-					.map((_, index) => (
-						<TableRow key={index}>
-							<TableCell>
-								<Skeleton variant="text" />
-							</TableCell>
-							<TableCell>
-								<Skeleton variant="text" />
-							</TableCell>
-							<TableCell>
-								<Skeleton variant="text" />
-							</TableCell>
-							<TableCell>
-								<Skeleton variant="text" width="60%" />
-								<Skeleton variant="text" width="40%" />
-							</TableCell>
-							<TableCell>
-								<Skeleton variant="circular" width={40} height={40} />
-								<Skeleton variant="circular" width={40} height={40} />
-							</TableCell>
-						</TableRow>
-					))}
-			</Container>
-		);
-	}
-
-	if (error) {
-		return (
-			<Container
-				sx={{
-					position: "absolute",
-					top: "50%",
-					left: "50%",
-					transform: "translate(-50%, -50%)",
-					display: "flex",
-					width: "auto",
-				}}>
-				<Typography variant="h4" sx={{ marginBottom: "1rem", color: "red" }}>
-					{error}
-				</Typography>
-			</Container>
-		);
-	}
+	const columns: Array<DataTableColumn<RoleRow>> = [
+		{ key: "name", header: "Role", render: (role) => role.name },
+		{
+			key: "description",
+			header: "Description",
+			render: (role) => role.description || "N/A",
+		},
+		{
+			key: "level",
+			header: "Level",
+			align: "right",
+			render: (role) => role.hierarchyLevel ?? "N/A",
+		},
+		{ key: "parent", header: "Parent", render: (role) => role.parent?.name ?? "None" },
+		{
+			key: "requirements",
+			header: "Requirements",
+			align: "right",
+			render: (role) => role.trainingRequirements?.length ?? 0,
+		},
+		{
+			key: "actions",
+			header: "Actions",
+			align: "center",
+			render: (role) => (
+				<Box sx={{ display: "flex", gap: 1, justifyContent: "center" }}>
+					<IconButton
+						aria-label={`Edit ${role.name}`}
+						onClick={() => navigate(`/admin/roles/edit?id=${role.id}`)}>
+						<Edit color="primary" />
+					</IconButton>
+					<IconButton
+						aria-label={`Delete ${role.name}`}
+						disabled={deletingId === role.id}
+						onClick={() => void handleDelete(role)}>
+						<Delete color="error" />
+					</IconButton>
+				</Box>
+			),
+		},
+	];
 
 	return (
 		<Container maxWidth="lg">
-			<Box display="flex" justifyContent="space-between" mb={2} mt={4}>
-				<PageHeader title="Roles" />
-				<Button
-					variant="contained"
-					color="primary"
-					startIcon={<Add />}
-					onClick={() => navigate("/roles/add-role")}>
-					Add Role
-				</Button>
+			<Box sx={{ mt: 4, mb: 2 }}>
+				<PageHeader
+					title="Roles"
+					subtitle="The clinical hierarchy and what each role requires."
+					actions={
+						<Button
+							variant="contained"
+							startIcon={<Add />}
+							onClick={() => navigate("/admin/roles/add-role")}>
+							Add Role
+						</Button>
+					}
+				/>
 			</Box>
 
-			<TableContainer component={Paper}>
-				<Table>
-					<TableHead>
-						<TableRow>
-							<TableCell>Name</TableCell>
-							<TableCell>Parent</TableCell>
-							<TableCell>Requirements</TableCell>
-							<TableCell>Actions</TableCell>
-						</TableRow>
-					</TableHead>
-					<TableBody>
-						{roles.map((role) => (
-							<TableRow key={role.id}>
-								<TableCell>{role.name}</TableCell>
-								<TableCell>{role.parent?.name ?? "N/A"}</TableCell>
-								<TableCell>
-									{role.requirements?.map((requirement) => (
-										<div key={requirement.id}>
-											{requirement.procedure?.name} (
-											{requirement.procedure?.category}) - Required:{" "}
-											{requirement.requiredCount}
-										</div>
-									))}
-								</TableCell>
-								<TableCell>
-									<IconButton
-										onClick={() => {
-											navigate(`/roles/edit-role`);
-											setSelectedRoleId?.(String(role.id));
-										}}>
-										<Edit color="primary" />
-									</IconButton>
-									<IconButton onClick={() => void handleDeleteRole(role.id)}>
-										<Delete color="error" />
-									</IconButton>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</TableContainer>
+			<DataTable
+				columns={columns}
+				rows={roles}
+				getRowId={(role) => role.id}
+				loading={loading}
+				error={loadError}
+				onRetry={() => void load()}
+				emptyMessage="No roles to show."
+			/>
+
+			<Snackbar
+				open={toast !== null}
+				autoHideDuration={4000}
+				onClose={(_event, reason) => {
+					if (reason !== "clickaway") setToast(null);
+				}}>
+				<Alert
+					severity={toast?.severity ?? "success"}
+					variant="filled"
+					onClose={() => setToast(null)}
+					action={
+						<Button color="inherit" size="small" onClick={() => setToast(null)}>
+							Close
+						</Button>
+					}>
+					{toast?.message}
+				</Alert>
+			</Snackbar>
 		</Container>
 	);
 };

@@ -709,3 +709,19 @@ signed-in admin, Enter opens it, arrow keys and Enter choose "Senior Resident", 
 /api/users/759abe2d.../role` returns 200, the row shows the new role and the snackbar reads "Hala
 Sabry is now Senior Resident." No pointer events. Screenshot
 `docs/screens/phase5/rewire/users-role-changed.png`.
+
+### Roles screen rewired; its edit screen is still broken, and named
+
+`/admin/roles` called `GET /api/roles` (the URL was right) but read `data.data`, so it drew nothing
+from an endpoint that answers a bare array. It reads the array now and draws through `DataTable`:
+Role, Description, Level, Parent, Requirements, Actions. The load failure is the table's error state
+with Retry, and delete reports its result in the snackbar. Verified: 4 rows, Consultant / Senior
+Resident / Junior Resident / Intern with levels 0-3, parents, requirement counts and action buttons
+(`docs/screens/phase5/rewire/roles-rewired.png`).
+
+Two defects on the edit path are recorded here rather than fixed: `EditRole` takes a `roleId` prop
+that the router never passes (it mounts the component as `Record<string, never>`), so the screen
+always renders its "no role selected" state, and when it does have an id it calls
+`/roles/get-role/{id}`, which does not exist (`GET /api/roles/{id}` does). The list's Edit button now
+navigates to `/admin/roles/edit?id=<id>`, which is a correct URL but not yet a working edit until the
+router reads that id and hands it to the component.
