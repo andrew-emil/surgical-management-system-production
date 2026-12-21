@@ -134,6 +134,7 @@ const DataCountCard = () => {
 									</Typography>
 									<Typography
 										variant="h4"
+										component="p"
 										sx={{ fontWeight: "bold", marginTop: 1 }}>
 										<CountUp value={card.count} />
 									</Typography>

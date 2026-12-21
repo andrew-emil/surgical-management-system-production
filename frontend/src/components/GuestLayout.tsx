@@ -15,10 +15,10 @@ export default function GuestLayout() {
 	}
 
 	return (
-		<div className="ambient-auth-backdrop min-h-screen text-ink transition-colors duration-200">
+		<main className="ambient-auth-backdrop min-h-screen text-ink transition-colors duration-200">
 			<PageTransition key={location.pathname}>
 				<Outlet />
 			</PageTransition>
-		</div>
+		</main>
 	);
 }

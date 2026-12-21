@@ -543,3 +543,36 @@ The OTP screen: half a day, most of it in the auto-submit guard rails and the fo
 Rewiring nine screens: two days, with `UsersPage` and `AffiliationDetails` the slow ones. Evidence
 and screenshots: half a day. About six days, and the phase is green only when all six pieces are,
 because a rewired screen that fails the accessibility bar is not finished.
+
+### Accessibility audit log (piece 4)
+
+Measured with Lighthouse 13.9.1, `--only-categories=accessibility --preset=desktop`, against the
+production build served by `vite preview`, with a real seeded session for the signed-in pages and a
+clean profile for `/login`. JSON for every run is in `docs/screens/phase5/lighthouse/`.
+
+| Page | Score (light) | Failing audits |
+| --- | --- | --- |
+| `/login` | 1.00 | none |
+| `/admin/dashboard` | 1.00 | none |
+| `/admin/audit` | 1.00 | none |
+| `/admin/users` | 0.96 | `color-contrast` (snackbar action button) |
+| `/procedure-types` | 0.94 | `landmark-one-main` |
+| `/surgeries` | 0.91 | `button-name`, `list` (legacy `Drawer.tsx` nav) |
+| `/create_surgery` | 0.91 | same two, same component |
+
+`/otp` cannot be loaded directly: without the pending-OTP state the route redirects to `/login`, so a
+Lighthouse number for it has to come from a run inside the login flow. Still to do: that run, the
+dark-theme column for all eight pages, the three keyboard-only flows, and the non-text contrast
+measurements for the remaining form controls.
+
+Bugs this pass exposed and fixed in the same commit:
+
+- The theme toggle's `aria-label` ("Switch to dark mode") did not contain its visible text
+  ("Light Mode"), which fails WCAG 2.5.3. The label is gone; the visible text is the name and
+  `aria-pressed` carries the state.
+- The guest layout rendered no `main` landmark at all, so every auth page failed `landmark-one-main`.
+  The auth backdrop is the `main` now.
+- The admin shell's nav put `a` elements directly under `ul`. Each row is wrapped in a `ListItem`
+  again.
+- The dashboard's chart titles were `h4` under an `h1` (heading-order), and the count-up numbers were
+  marked up as headings. Chart titles are `h2` now; the numbers are not headings.

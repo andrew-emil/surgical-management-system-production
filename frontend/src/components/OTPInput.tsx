@@ -178,7 +178,8 @@ export default function OTPInput({
 					variant="text"
 					startIcon={<ContentPasteIcon />}
 					onClick={handlePasteButton}
-					disabled={disabled}>
+					disabled={disabled}
+					sx={{ minHeight: 44, px: 1.5 }}>
 					Paste code
 				</Button>
 				<Typography variant="caption" color="text.secondary">

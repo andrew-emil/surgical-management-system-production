@@ -23,7 +23,6 @@ export default function DarkModeButton({ className = "" }: DarkModeButtonProps) 
 			type="button"
 			onClick={handleToggle}
 			aria-pressed={isDarkMode}
-			aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
 			className={`tactile-press group inline-flex items-center gap-2.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-surface hover:border-line-strong hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand ${className}`}>
 			<span className="relative flex h-6 w-11 items-center rounded-full bg-surface-muted p-0.5 ring-1 ring-inset ring-line transition-colors duration-200 group-hover:ring-line-strong">
 				<motion.span

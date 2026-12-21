@@ -7,6 +7,7 @@ import {
 	Drawer,
 	IconButton,
 	List,
+	ListItem,
 	ListItemButton,
 	ListItemIcon,
 	ListItemText,
@@ -49,8 +50,8 @@ export function AppShell({ nav, title, children }: AppShellProps) {
 		<Box component="nav" aria-label={title} sx={{ py: 1 }}>
 			<List dense disablePadding>
 				{nav.map((item) => (
+					<ListItem key={item.to} disablePadding>
 					<ListItemButton
-						key={item.to}
 						component={NavLink}
 						to={item.to}
 						end={item.to === "/admin"}
@@ -66,6 +67,7 @@ export function AppShell({ nav, title, children }: AppShellProps) {
 						<ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
 						<ListItemText primary={item.label} />
 					</ListItemButton>
+					</ListItem>
 				))}
 			</List>
 		</Box>

@@ -97,7 +97,9 @@ const ComplicationChart = () => {
 
 	return (
 		<Container sx={{ marginY: "2rem" }}>
-			<Typography variant="h4">Monthly Complications by Type</Typography>
+			<Typography variant="h4" component="h2">
+				Monthly Complications by Type
+			</Typography>
 			{chartData ? (
 				<Bar
 					data={chartData}

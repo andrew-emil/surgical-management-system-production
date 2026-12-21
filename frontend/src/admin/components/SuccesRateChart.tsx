@@ -83,7 +83,9 @@ const SuccessRateChart = () => {
 
 	return (
 		<Container>
-			<Typography variant="h4">Surgery Success Rates Over Time</Typography>
+			<Typography variant="h4" component="h2">
+				Surgery Success Rates Over Time
+			</Typography>
 			{chartData ? (
 				<Line data={chartData} />
 			) : (

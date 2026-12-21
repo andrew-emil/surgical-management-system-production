@@ -1,4 +1,4 @@
-import { Alert, AlertTitle, Typography } from "@mui/material";
+import { Alert, Typography } from "@mui/material";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -56,16 +56,6 @@ export default function Otp() {
 					padding: "3rem",
 					width: "28rem",
 				}}>
-				{verify.error && (
-					<Alert severity="error" sx={{ marginBottom: "1rem", width: "26rem" }}>
-						<AlertTitle>Error</AlertTitle>
-						{getApiMessage(verify.error, "That code could not be checked.")}
-						<Typography variant="body2" sx={{ marginTop: "0.5rem" }}>
-							Repeated wrong codes lock the account for an hour. You can
-							request a new code from the sign-in screen.
-						</Typography>
-					</Alert>
-				)}
 				<StyledImg sx={{ marginTop: "2rem" }} src="/images/Otp_Icon.svg" alt="" />
 				<FormTitle>Verification Code</FormTitle>
 				<Typography
@@ -75,6 +65,15 @@ export default function Otp() {
 					We sent a verification code to {email}. Enter the code to finish
 					signing in.
 				</Typography>
+				{verify.isError && (
+					// The error sentence itself lives on the field, tied to it for assistive tech.
+					// This only says what the field cannot: what repeated failures cost and how to
+					// get a fresh code.
+					<Alert severity="warning" sx={{ width: "100%", marginBottom: "1rem" }}>
+						Repeated wrong codes lock the account for an hour. You can request a new code
+						from the sign-in screen.
+					</Alert>
+				)}
 				<form onSubmit={handleSubmit}>
 					<OTPInput
 						value={otp}
