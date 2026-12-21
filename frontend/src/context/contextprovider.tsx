@@ -1,20 +1,33 @@
-import { useContext, useState, createContext, useCallback, useEffect } from "react";
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useState,
+} from "react";
 import type { ReactNode } from "react";
-import Cookies from "js-cookie";
-import { io, type Socket } from "socket.io-client";
+import { useQueryClient } from "@tanstack/react-query";
 
-/** What the app reads off the access token today. Replaced by /api/auth/me in phase 3. */
-export interface DecodedToken {
-	id?: string;
-	sub?: string;
-	name?: string;
-	email?: string;
-	userRole?: string;
-	role?: { id?: number; name?: string };
-	permissions?: string[];
-	exp?: number;
-	[key: string]: unknown;
-}
+import {
+	fetchMe,
+	logout as logoutRequest,
+	refresh,
+	type AuthUser,
+} from "../api/auth";
+import { queryKeys } from "../api/queryClient";
+import { setAccessToken, subscribeToAccessToken } from "../api/tokenStore";
+import { onSessionExpired } from "../axiosClient";
+import {
+	startNotifications,
+	stopNotifications,
+} from "../realtime/notificationConnection";
+
+/**
+ * loading   the app is asking the API whether the refresh cookie is still good
+ * anonymous no session
+ * authenticated /api/auth/me answered
+ */
+export type AuthStatus = "loading" | "anonymous" | "authenticated";
 
 export interface UserSettings {
 	theme: "light" | "dark" | string;
@@ -24,74 +37,102 @@ export interface UserSettings {
 type SettingsPatch = Partial<UserSettings> | string;
 
 interface ContextValue {
+	status: AuthStatus;
+	isAuthenticated: boolean;
+	/** The access token, in memory only. Here so components can show "signed in" state. */
 	token: string | null;
-	user: DecodedToken | null;
+	user: AuthUser | null;
 	settings: UserSettings;
-	socket: Socket | null;
-	setToken: (newToken: string | null) => void;
-	setUser: (newUser: DecodedToken | null) => void;
 	setSettings: (newSettings: SettingsPatch) => void;
-}
-
-function decodeJWT(token: string): DecodedToken | null {
-	try {
-		const base64Url = token.split(".")[1] ?? "";
-		const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-		const jsonPayload = decodeURIComponent(
-			atob(base64)
-				.split("")
-				.map((c) => `%${`00${c.charCodeAt(0).toString(16)}`.slice(-2)}`)
-				.join("")
-		);
-		return JSON.parse(jsonPayload) as DecodedToken;
-	} catch {
-		return null;
-	}
+	/** Called after verify: the API has already set the refresh cookie and the token is in memory. */
+	signIn: (user: AuthUser) => void;
+	/** Clears the refresh cookie server-side, then every trace of the session in the browser. */
+	logout: () => Promise<void>;
+	/** Re-reads /api/auth/me, e.g. after the profile was edited. */
+	reloadUser: () => Promise<void>;
 }
 
 const defaultSettings: UserSettings = { theme: "light", language: "en" };
 
 const StateContext = createContext<ContextValue>({
+	status: "loading",
+	isAuthenticated: false,
 	token: null,
 	user: null,
 	settings: defaultSettings,
-	socket: null,
-	setToken: () => {},
-	setUser: () => {},
 	setSettings: () => {},
+	signIn: () => {},
+	logout: async () => {},
+	reloadUser: async () => {},
 });
 
 export const ContextProvider = ({ children }: { children: ReactNode }) => {
-	const [token, _setToken] = useState<string | null>(
-		() => Cookies.get("ACCESS_TOKEN") ?? null
-	);
-	const [user, setUser] = useState<DecodedToken | null>(() => {
-		const savedToken = Cookies.get("ACCESS_TOKEN");
-		return savedToken ? decodeJWT(savedToken) : null;
-	});
+	const queryClient = useQueryClient();
+	const [status, setStatus] = useState<AuthStatus>("loading");
+	const [user, setUser] = useState<AuthUser | null>(null);
+	const [token, setToken] = useState<string | null>(null);
 	const [settings, _setSettings] = useState<UserSettings>(() => {
 		const savedSettings = localStorage.getItem("user_settings");
-		return savedSettings
-			? (JSON.parse(savedSettings) as UserSettings)
-			: defaultSettings;
-	});
-	const [socket, setSocket] = useState<Socket | null>(null);
-
-	const setToken = (newToken: string | null) => {
-		_setToken(newToken);
-		if (newToken) {
-			Cookies.set("ACCESS_TOKEN", newToken, {
-				expires: 30,
-				secure: false,
-				sameSite: "Lax",
-				path: "/",
-			});
-			setUser(decodeJWT(newToken));
-		} else {
-			Cookies.remove("ACCESS_TOKEN");
-			setUser(null);
+		try {
+			return savedSettings
+				? (JSON.parse(savedSettings) as UserSettings)
+				: defaultSettings;
+		} catch {
+			return defaultSettings;
 		}
-	};
+	});
+
+	useEffect(() => subscribeToAccessToken(setToken), []);
+
+	// One session bootstrap per app load: the access token is never persisted, so a hard refresh
+	// gets a new one from the HttpOnly refresh cookie, then asks the API who the user is.
+	useEffect(() => {
+		let active = true;
+
+		const bootstrap = async () => {
+			const freshToken = await refresh();
+			if (!active) return;
+
+			if (!freshToken) {
+				setStatus("anonymous");
+				return;
+			}
+
+			try {
+				const me = await fetchMe();
+				if (!active) return;
+				setUser(me);
+				setStatus("authenticated");
+			} catch {
+				if (!active) return;
+				setAccessToken(null);
+				setStatus("anonymous");
+			}
+		};
+
+		void bootstrap();
+
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	const clearSession = useCallback(() => {
+		setAccessToken(null);
+		setUser(null);
+		setStatus("anonymous");
+		queryClient.clear();
+		void stopNotifications();
+	}, [queryClient]);
+
+	// A request came back 401 and refreshing did not help: the session is over.
+	useEffect(() => onSessionExpired(clearSession), [clearSession]);
+
+	// One SignalR connection while signed in, torn down on sign out.
+	useEffect(() => {
+		if (status === "authenticated") void startNotifications();
+		else void stopNotifications();
+	}, [status]);
 
 	const setSettings = useCallback((newSettings: SettingsPatch) => {
 		const patch: Partial<UserSettings> =
@@ -104,48 +145,42 @@ export const ContextProvider = ({ children }: { children: ReactNode }) => {
 		});
 	}, []);
 
-	const SOCKET_URL = import.meta.env.VITE_SOCKET_URL as string | undefined;
+	const signIn = useCallback(
+		(signedInUser: AuthUser) => {
+			setUser(signedInUser);
+			setStatus("authenticated");
+			queryClient.setQueryData(queryKeys.me, signedInUser);
+		},
+		[queryClient]
+	);
 
-	useEffect(() => {
-		let newSocket: Socket | undefined;
-
-		if (token && !socket && SOCKET_URL) {
-			const socketInstance = io(SOCKET_URL, {
-				withCredentials: true,
-				autoConnect: true,
-			});
-
-			socketInstance.on("connect", () => {
-				setSocket(socketInstance);
-			});
-
-			socketInstance.on("disconnect", (reason: string) => {
-				if (reason === "io server disconnect") {
-					setTimeout(() => void socketInstance.connect(), 1000);
-				}
-			});
-
-			socketInstance.on("connect_error", (err: Error) => {
-				console.error("Connection error:", err.message);
-			});
-
-			newSocket = socketInstance;
+	const logout = useCallback(async () => {
+		try {
+			await logoutRequest();
+		} finally {
+			clearSession();
 		}
+	}, [clearSession]);
 
-		return () => {
-			if (newSocket) {
-				newSocket.off("connect");
-				newSocket.off("disconnect");
-				newSocket.off("connect_error");
-				newSocket.disconnect();
-			}
-		};
-	}, [token, socket, SOCKET_URL]);
+	const reloadUser = useCallback(async () => {
+		const me = await fetchMe();
+		setUser(me);
+		queryClient.setQueryData(queryKeys.me, me);
+	}, [queryClient]);
 
 	return (
 		<StateContext.Provider
-			value={{ token, user, settings, socket, setToken, setUser, setSettings }}
-		>
+			value={{
+				status,
+				isAuthenticated: status === "authenticated",
+				token,
+				user,
+				settings,
+				setSettings,
+				signIn,
+				logout,
+				reloadUser,
+			}}>
 			{children}
 		</StateContext.Provider>
 	);

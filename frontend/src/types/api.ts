@@ -112,3 +112,115 @@ export interface NotificationsResult {
 export interface TrainingProgress {
 	[key: string]: unknown;
 }
+
+/* ---------------------------------------------------------------- auth (phase 3) */
+
+/** GET /api/auth/me */
+export interface MeResponse {
+	id: Id;
+	firstName: string;
+	lastName: string;
+	name: string;
+	email: string;
+	avatarUrl?: string | null;
+	accountStatus: string;
+	roleId?: number | null;
+	roleName?: string | null;
+	permissions: string[];
+}
+
+/** POST /api/auth/verify: the user plus the access token. The refresh token is the cookie. */
+export interface VerifyResponse {
+	id: Id;
+	firstName: string;
+	lastName: string;
+	email: string;
+	avatarUrl?: string | null;
+	roleName?: string | null;
+	authResult: {
+		token: string;
+		refreshTokenExpiresAt: string;
+	};
+}
+
+/** POST /api/auth/register */
+export interface RegisterPayload {
+	firstName: string;
+	lastName: string;
+	email: string;
+	phoneNumber: string;
+	password: string;
+	roleId: number;
+	departmentId: number;
+	affiliationId: number;
+}
+
+/** GET /api/affiliations */
+export interface AffiliationSummary {
+	id: number;
+	name: string;
+	city?: string;
+	country?: string;
+	logoUrl?: string | null;
+}
+
+/** GET /api/users: the signed-in user's own profile. */
+export interface UserProfile {
+	id: Id;
+	firstName: string;
+	lastName: string;
+	email: string;
+	phoneNumber?: string;
+	avatarUrl?: string | null;
+	accountStatus?: string;
+	roleName?: string | null;
+	roleId?: number | null;
+	department?: Department | null;
+	affiliation?: Affiliation | null;
+	totalVerifiedProcedures?: number;
+	averagePerformanceRating?: number;
+	lastLoginAt?: string | null;
+}
+
+/** PATCH /api/users */
+export interface UpdateAccountResponse {
+	profile: UserProfile;
+	accessToken: string;
+	accessTokenExpiresAt: string;
+}
+
+/** GET /api/users/training/progress */
+export interface TrainingProgressItem {
+	procedureTypeId: number;
+	procedureName: string;
+	supervisionCategory?: string;
+	completedCount: number;
+	requiredCount: number;
+	remainingCount: number;
+	completionPercentage: number;
+	lastCompletedAt?: string | null;
+}
+
+/** GET /api/notifications */
+export interface NotificationDto {
+	id: Id;
+	type?: string;
+	title?: string;
+	message?: string;
+	isRead?: boolean;
+	readAt?: string | null;
+	createdAt?: string;
+	referenceEntityType?: string | null;
+	referenceEntityId?: Id | null;
+}
+
+export interface NotificationsResponse {
+	notifications: {
+		items: NotificationDto[];
+		pageNumber?: number;
+		pageSize?: number;
+		totalCount?: number;
+		totalPages?: number;
+	};
+	unreadCount: number;
+}

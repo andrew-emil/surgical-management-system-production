@@ -1,37 +1,43 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+
+import { fetchNotifications } from "../api/notifications";
+import { queryKeys } from "../api/queryClient";
 import { useStateContext } from "../context/contextprovider";
+import { onNotificationReceived } from "../realtime/notificationConnection";
+import type { NotificationItem } from "../types/notifications";
 
-/** A notification as the UI renders it. Field names follow the API payload. */
-export interface NotificationItem {
-	id: string;
-	title?: string;
-	message?: string;
-	type?: string;
-	read?: boolean;
-	datetime?: string;
-	[key: string]: unknown;
-}
+export type { NotificationItem };
 
+/**
+ * The notification list: React Query loads the first page, SignalR pushes new ones in. One hook,
+ * so the drawer and the notifications page cannot end up with two different lists.
+ */
 export const useNotifications = () => {
-	const { socket, user } = useStateContext();
+	const { isAuthenticated } = useStateContext();
 	const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 	const [unreadCount, setUnreadCount] = useState(0);
 
-	useEffect(() => {
-		if (!socket || !user?.id) return;
+	const query = useQuery({
+		queryKey: queryKeys.notifications,
+		queryFn: fetchNotifications,
+		enabled: isAuthenticated,
+	});
 
-		const channel = `notification:${user.id}`;
-		const notificationListener = (notification: NotificationItem) => {
+	useEffect(() => {
+		if (!query.data) return;
+		setNotifications(query.data.notifications);
+		setUnreadCount(query.data.unreadCount);
+	}, [query.data]);
+
+	useEffect(() => {
+		if (!isAuthenticated) return;
+
+		return onNotificationReceived((notification) => {
 			setNotifications((prev) => [notification, ...prev]);
 			setUnreadCount((prev) => prev + 1);
-		};
-
-		socket.on(channel, notificationListener);
-
-		return () => {
-			socket.off(channel, notificationListener);
-		};
-	}, [socket, user]);
+		});
+	}, [isAuthenticated]);
 
 	return { notifications, unreadCount, setNotifications, setUnreadCount };
 };
