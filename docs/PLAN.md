@@ -39,6 +39,16 @@ Verification for this model (E2E script 4 in section 7): 5 wrong passwords for o
 
 Already proven, against a real PostgreSQL 16 (the lockout window was simulated by moving `lockout_end_at` into the past, so this proves the code honours the stored expiry, not that an hour elapses in real time): 5 wrong passwords returned 401 with no 429, the correct password was then refused while locked, a different account on the same IP was not throttled, and after the window the correct password succeeded with the counter cleared.
 
+### Same rule applied to the surgery and auth pages (21 Dec)
+
+The batch-by-batch conversion covered `utils`, `services`, `loaders`, `types`, the context and hooks, the shared components, the roles and requests views, the app shell and the router. That is batches 1-4.
+
+The remaining JavaScript is deliberately left for the phases that rewrite it:
+- `admin/**` (14 pages): UI phase, against the new API, with the audit bugs fixed in the rewrite.
+- `views/auth/**` (6 pages), `views/surgery/**` (6 pages), `home.jsx`, `not_found.jsx`, `NotificationPage.jsx`: phase 3, where they are rewired to `/api/auth/*`, the surgery DTOs and the SignalR hub. They are the pages whose payload shapes change most (the old API returns `metadata`, `timeline`, `surgeryEquipments`, `consultant.first_name`; the .NET API does not), so converting them first means writing interfaces that are deleted days later.
+
+What that means for the gate: the frontend is green on typecheck and build at every commit, and lint is the only non-zero number, at 39 errors / 17 warnings, all inside those deferred files. Phase 3 and phase 5 must both end with zero `.jsx` under `src/` and a clean lint, and the project is not done until they do.
+
 ### Admin pages: held out of the TypeScript batches (decided 21 Dec)
 
 The 14 pages under `frontend/src/admin/` are **not** part of the batch-by-batch TypeScript conversion. They are rebuilt once, in the UI phase, against the .NET API.
