@@ -745,3 +745,19 @@ Senior Resident is up to date." The training requirements map from the live `tra
 shape, and the save body uses the API's own field names (`updateParentRole`, `parentRoleId`,
 `permissionIds`, `procedureRequirements[].supervisionCategory`). Screenshot
 `docs/screens/phase5/rewire/role-edit.png`.
+
+### Affiliations screen rewired
+
+`/admin/affiliations` called the singular `GET affiliation` (404) and read `.affiliations` off the
+response, and its Delete and Details/Edit buttons called `DELETE affiliation/{id}` and navigated to
+routes that do not exist. It reads `GET /api/affiliations` now (a bare array: id, name, city,
+country, logoUrl) through `DataTable` with Name, City, Country, Actions, a table-level error state
+with Retry, and per-row Details / Edit / Delete. Delete goes to `DELETE /api/affiliations/{id}`
+behind a confirm dialog, with the outcome in the snackbar.
+
+Verified: 3 rows - Ain Shams University Specialized Hospital (Cairo), Alexandria Main University
+Hospital (Alexandria), Cairo University Hospitals (Kasr Al-Ainy) - and exactly one call in the
+network log, `GET /api/affiliations` 200 (`docs/screens/phase5/rewire/affiliations-rewired.png`).
+Delete is wired to the live route but was not exercised against the seeded data; a destructive
+round-trip needs a throwaway row created for it, which is the next thing to do on this screen rather
+than something this pass claims.

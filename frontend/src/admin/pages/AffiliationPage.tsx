@@ -1,30 +1,30 @@
+import { useCallback, useEffect, useState } from "react";
 import {
+	Alert,
+	Box,
 	Button,
 	Container,
 	Dialog,
 	DialogActions,
 	DialogContent,
 	DialogTitle,
-	Skeleton,
+	IconButton,
+	Snackbar,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { Add, Delete, Edit, InfoOutlined } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 
-import { DataTable, PageHeader } from "../../components/layout";
-import axiosClient from "./../../axiosClient";
+import { DataTable, PageHeader, type DataTableColumn } from "../../components/layout";
+import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 
-/** The affiliation shape the old Node API returned. No .NET CRUD equivalent yet. */
+/** GET /api/affiliations item (AffiliationResponseDto). */
 interface AffiliationRow {
 	id: number;
-	name?: string;
-	city?: string;
-	country?: string;
-	address?: string;
-	institution_type?: string;
-}
-
-interface AffiliationListResponse {
-	affiliations?: AffiliationRow[];
+	name: string;
+	city?: string | null;
+	country?: string | null;
+	logoUrl?: string | null;
 }
 
 /** The admin shell passes its own navigate and selection; the router mounts the page bare. */
@@ -41,131 +41,146 @@ const AffiliationPage = ({
 }: AffiliationPageProps = {}) => {
 	const routerNavigate = useNavigate();
 	const navigate = navigateProp ?? ((path: string) => routerNavigate(path));
-	// Without the prop (the router mounts this page with none) the selection lives here.
-	const [localSelected, setLocalSelected] = useState<string | null>(null);
-	const selectedAffiliationId = selectedProp ?? localSelected;
-
-	// The prop carries ids as strings, the rows carry numbers; one helper keeps both callers happy.
-	const selectAffiliation = (id: number | null) => {
-		const next = id === null ? null : String(id);
-		if (setSelectedProp) setSelectedProp(next);
-		else setLocalSelected(next);
-	};
 	const [affiliations, setAffiliations] = useState<AffiliationRow[]>([]);
 	const [loading, setLoading] = useState(true);
-	const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [pendingDelete, setPendingDelete] = useState<AffiliationRow | null>(null);
+	const [deleting, setDeleting] = useState(false);
+	const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(
+		null
+	);
 
-	useEffect(() => {
-		let active = true;
-
-		const fetchData = async () => {
-			try {
-				const { data } = await axiosClient.get<AffiliationListResponse>(
-					"affiliation"
-				);
-				if (active) setAffiliations(data.affiliations ?? []);
-			} catch {
-				// A failed load leaves the table empty rather than crashing the page.
-				if (active) setAffiliations([]);
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchData();
-
-		return () => {
-			active = false;
-		};
+	const load = useCallback(async () => {
+		setLoading(true);
+		setLoadError(null);
+		try {
+			// The live surface is /api/affiliations and it answers a bare array; the old code called
+			// the singular /affiliation (404) and read .affiliations off the response.
+			const { data } = await axiosClient.get<AffiliationRow[] | { affiliations?: AffiliationRow[] }>(
+				"/affiliations"
+			);
+			setAffiliations(Array.isArray(data) ? data : (data.affiliations ?? []));
+		} catch (caught) {
+			setLoadError(getApiMessage(caught, "The affiliations could not be loaded."));
+			setAffiliations([]);
+		} finally {
+			setLoading(false);
+		}
 	}, []);
 
-	const handleDeleteConfirm = async () => {
+	useEffect(() => {
+		void load();
+	}, [load]);
+
+	const handleDelete = async () => {
+		if (!pendingDelete) return;
+		setDeleting(true);
 		try {
-			await axiosClient.delete(`affiliation/${selectedAffiliationId}`);
-			setAffiliations((prev) =>
-				prev.filter((affiliation) => affiliation.id !== selectedAffiliationId)
-			);
-			selectAffiliation(null);
-		} catch {
-			// The dialog closes either way; the row stays if the delete did not happen.
+			await axiosClient.delete(`/affiliations/${pendingDelete.id}`);
+			setToast({ message: `${pendingDelete.name} was deleted.`, severity: "success" });
+			if (String(selectedProp ?? "") === String(pendingDelete.id)) setSelectedProp?.(null);
+			setPendingDelete(null);
+			await load();
+		} catch (caught) {
+			setToast({
+				message: getApiMessage(caught, "The affiliation could not be deleted."),
+				severity: "error",
+			});
 		} finally {
-			setOpenDeleteDialog(false);
+			setDeleting(false);
 		}
 	};
 
-	if (loading) {
-		return (
-			<Container>
-				<Skeleton variant="rounded" height={300} />
-			</Container>
-		);
-	}
+	const columns: Array<DataTableColumn<AffiliationRow>> = [
+		{ key: "name", header: "Name", render: (row) => row.name },
+		{ key: "city", header: "City", render: (row) => row.city || "N/A" },
+		{ key: "country", header: "Country", render: (row) => row.country || "N/A" },
+		{
+			key: "actions",
+			header: "Actions",
+			align: "center",
+			render: (row) => (
+				<Box sx={{ display: "flex", gap: 1, justifyContent: "center" }}>
+					<IconButton
+						aria-label={`Details for ${row.name}`}
+						onClick={() => navigate(`/admin/affiliation-details?id=${row.id}`)}>
+						<InfoOutlined color="primary" />
+					</IconButton>
+					<IconButton
+						aria-label={`Edit ${row.name}`}
+						onClick={() => navigate(`/admin/affiliations/edit?id=${row.id}`)}>
+						<Edit color="primary" />
+					</IconButton>
+					<IconButton
+						aria-label={`Delete ${row.name}`}
+						onClick={() => setPendingDelete(row)}>
+						<Delete color="error" />
+					</IconButton>
+				</Box>
+			),
+		},
+	];
 
 	return (
 		<Container>
-			<PageHeader title="Affiliations" />
-			<div style={{ marginBottom: 16 }}>
-				<Button
-					variant="contained"
-					onClick={() => navigate("/create-affiliation")}
-					sx={{ mb: 2, mr: 2 }}>
-					Add Affiliation
-				</Button>
-				<Button
-					variant="outlined"
-					onClick={() => navigate("/affiliation-details")}
-					disabled={!selectedAffiliationId}
-					sx={{ mb: 2, mr: 2 }}>
-					affiliation details
-				</Button>
-				<Button
-					variant="outlined"
-					onClick={() => navigate(`/affiliations/edit`)}
-					disabled={!selectedAffiliationId}
-					sx={{ mb: 2, mr: 2 }}>
-					Edit
-				</Button>
-				<Button
-					variant="outlined"
-					color="error"
-					onClick={() => setOpenDeleteDialog(true)}
-					disabled={!selectedAffiliationId}
-					sx={{ mb: 2 }}>
-					Delete
-				</Button>
-			</div>
+			<Box sx={{ mt: 2 }}>
+				<PageHeader
+					title="Affiliations"
+					subtitle="The institutions surgeries are recorded against."
+					actions={
+						<Button
+							variant="contained"
+							startIcon={<Add />}
+							onClick={() => navigate("/admin/create-affiliation")}>
+							Add Affiliation
+						</Button>
+					}
+				/>
+			</Box>
 
 			<DataTable
-				columns={[
-					{ key: "name", header: "Name", render: (a: AffiliationRow) => a.name },
-					{ key: "city", header: "City", render: (a: AffiliationRow) => a.city },
-					{ key: "country", header: "Country", render: (a: AffiliationRow) => a.country },
-					{ key: "address", header: "Address", render: (a: AffiliationRow) => a.address },
-					{
-						key: "type",
-						header: "Institution type",
-						render: (a: AffiliationRow) => a.institution_type,
-					},
-				]}
+				columns={columns}
 				rows={affiliations}
-				getRowId={(a: AffiliationRow) => a.id}
+				getRowId={(row) => row.id}
+				loading={loading}
+				error={loadError}
+				onRetry={() => void load()}
 				emptyMessage="No affiliations yet."
 			/>
 
-			<Dialog
-				open={openDeleteDialog}
-				onClose={() => setOpenDeleteDialog(false)}>
-				<DialogTitle>Confirm Delete</DialogTitle>
+			<Dialog open={pendingDelete !== null} onClose={() => setPendingDelete(null)}>
+				<DialogTitle>Delete affiliation</DialogTitle>
 				<DialogContent>
-					Are you sure you want to delete this affiliation?
+					{pendingDelete
+						? `Delete ${pendingDelete.name}? Departments and surgeries that point at it are not deleted with it.`
+						: ""}
 				</DialogContent>
 				<DialogActions>
-					<Button onClick={() => setOpenDeleteDialog(false)}>Cancel</Button>
-					<Button onClick={handleDeleteConfirm} color="error" autoFocus>
+					<Button onClick={() => setPendingDelete(null)}>Cancel</Button>
+					<Button color="error" disabled={deleting} onClick={() => void handleDelete()}>
 						Delete
 					</Button>
 				</DialogActions>
 			</Dialog>
+
+			<Snackbar
+				open={toast !== null}
+				autoHideDuration={4000}
+				onClose={(_event, reason) => {
+					if (reason !== "clickaway") setToast(null);
+				}}>
+				<Alert
+					severity={toast?.severity ?? "success"}
+					variant="filled"
+					onClose={() => setToast(null)}
+					action={
+						<Button color="inherit" size="small" onClick={() => setToast(null)}>
+							Close
+						</Button>
+					}>
+					{toast?.message}
+				</Alert>
+			</Snackbar>
 		</Container>
 	);
 };
