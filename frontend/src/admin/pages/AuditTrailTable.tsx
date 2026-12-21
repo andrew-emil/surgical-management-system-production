@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-	Alert,
 	Box,
 	Button,
 	Container,
@@ -8,251 +7,197 @@ import {
 	InputLabel,
 	MenuItem,
 	Pagination,
-	Paper,
 	Select,
-	Skeleton,
-	Snackbar,
 	Stack,
-	Table,
-	TableBody,
-	TableCell,
-	TableContainer,
-	TableHead,
-	TableRow,
 	TextField,
 } from "@mui/material";
 
-import { PageHeader } from "../../components/layout";
+import { DataTable, PageHeader, type DataTableColumn } from "../../components/layout";
 import axiosClient from "../../axiosClient";
 import { getApiMessage } from "../../types/errors";
 
-const DEFAULT_PAGE = 1;
+/** The values the API accepts for ?action (AuditAction names, from the API's own 400 message). */
 const ALLOWED_ACTIONS = [
 	"Login",
+	"LoginFailed",
+	"Logout",
+	"TokenRefreshed",
+	"TokenReuseDetected",
 	"Signup",
-	"Verify",
-	"INSERT",
-	"UPDATE",
-	"DELETE",
-	"Daily cleanup",
+	"VerifyOtp",
+	"PasswordReset",
+	"Insert",
+	"Update",
+	"Delete",
+	"Approve",
+	"Reject",
+	"Export",
+	"DailyCleanup",
 ];
 
-/** The audit row the old Node API returned. No .NET endpoint yet (the entity exists). */
+/** GET /api/audit item (AuditEntryDto). */
 interface AuditRow {
-	id: string;
-	timestamp?: string;
-	userId?: string;
+	id: number;
+	createdAt?: string;
+	actorEmail?: string | null;
+	actorRole?: string | null;
 	action?: string;
 	entityName?: string;
-	entityId?: string;
-	ipAddress?: string;
-	userAgent?: string;
+	entityId?: string | null;
+	ipAddress?: string | null;
+	userAgent?: string | null;
 }
 
-interface AuditResponse {
-	results?: AuditRow[];
-	pagination?: { totalPages?: number };
+interface PagedAudit {
+	items?: AuditRow[];
+	page?: number;
+	pageSize?: number;
+	totalCount?: number;
+	totalPages?: number;
 }
 
-interface SnackbarState {
-	open: boolean;
-	message: string;
-	severity: "success" | "error";
-}
+const PAGE_SIZE = 20;
 
 const AuditTrailTable = () => {
-	const [query, setQuery] = useState({
-		action: "",
-		startDate: "",
-		endDate: "",
-	});
-	const [page, setPage] = useState(DEFAULT_PAGE);
-	const [data, setData] = useState<AuditRow[]>([]);
+	const [query, setQuery] = useState({ action: "", from: "", to: "" });
+	const [applied, setApplied] = useState({ action: "", from: "", to: "" });
+	const [page, setPage] = useState(1);
+	const [rows, setRows] = useState<AuditRow[]>([]);
+	const [totalCount, setTotalCount] = useState(0);
 	const [totalPages, setTotalPages] = useState(1);
-	const [loading, setLoading] = useState(false);
-	const [snackbar, setSnackbar] = useState<SnackbarState>({
-		open: false,
-		message: "",
-		severity: "success",
-	});
+	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState<string | null>(null);
 
-	const handleCloseSnackbar = () => {
-		setSnackbar((prev) => ({ ...prev, open: false }));
-	};
-
-	const fetchData = useCallback(async () => {
-		const params = new URLSearchParams();
-		if (query.action) params.append("action", query.action);
-		if (query.startDate) params.append("startDate", query.startDate);
-		if (query.endDate) params.append("endDate", query.endDate);
-		params.append("page", String(page));
-
+	const load = useCallback(async () => {
+		setLoading(true);
+		setLoadError(null);
 		try {
-			const { data: body } = await axiosClient.get<AuditResponse>(
-				`/admin/audit?${params.toString()}`
-			);
-
-			setData(body.results ?? []);
-			setTotalPages(body.pagination?.totalPages ?? 1);
+			// GET /api/audit?action&from&to&page&pageSize. The old code called /admin/audit with
+			// startDate/endDate, read { results, pagination }, and only fetched once all three
+			// filters were set, so the screen was empty on arrival.
+			const params: Record<string, string | number> = { page, pageSize: PAGE_SIZE };
+			if (applied.action) params.action = applied.action;
+			if (applied.from) params.from = new Date(`${applied.from}T00:00:00`).toISOString();
+			if (applied.to) params.to = new Date(`${applied.to}T23:59:59`).toISOString();
+			const { data } = await axiosClient.get<PagedAudit>("/audit", { params });
+			setRows(data.items ?? []);
+			setTotalCount(data.totalCount ?? 0);
+			setTotalPages(Math.max(1, data.totalPages ?? 1));
 		} catch (caught) {
-			setSnackbar({
-				open: true,
-				message: getApiMessage(caught, "The audit trail could not be loaded."),
-				severity: "error",
-			});
+			setLoadError(getApiMessage(caught, "The audit trail could not be loaded."));
+			setRows([]);
+			setTotalCount(0);
 		} finally {
 			setLoading(false);
 		}
-	}, [page, query.action, query.endDate, query.startDate]);
+	}, [applied, page]);
 
 	useEffect(() => {
-		if (!query.action || !query.startDate || !query.endDate) return;
-		void fetchData();
-	}, [fetchData, page, query.action, query.endDate, query.startDate]);
+		void load();
+	}, [load]);
 
-	const handleSearch = () => {
-		setLoading(true);
-		setPage(DEFAULT_PAGE);
-		void fetchData();
-	};
-
-	// TextFields and the Select both report { name, value }; the Select's event type differs, so
-	// the handler takes the part it actually uses.
-	const handleInputChange = (event: { target: { name: string; value: string } }) => {
-		const { name, value } = event.target;
-		setQuery((prev) => ({ ...prev, [name]: value }));
-	};
-
-	if (loading) {
-		return (
-			<Container>
-				<Skeleton height={400} />
-			</Container>
-		);
-	}
+	const columns: Array<DataTableColumn<AuditRow>> = [
+		{
+			key: "createdAt",
+			header: "When",
+			render: (row) => (row.createdAt ? new Date(row.createdAt).toLocaleString() : "-"),
+		},
+		{
+			key: "actor",
+			header: "Actor",
+			render: (row) =>
+				row.actorEmail ? `${row.actorEmail}${row.actorRole ? ` (${row.actorRole})` : ""}` : "-",
+		},
+		{ key: "action", header: "Action", render: (row) => row.action ?? "-" },
+		{
+			key: "entity",
+			header: "Entity",
+			render: (row) =>
+				`${row.entityName ?? "-"}${row.entityId ? ` · ${row.entityId.slice(0, 8)}` : ""}`,
+		},
+		{ key: "ip", header: "IP", render: (row) => row.ipAddress ?? "-" },
+		{
+			key: "agent",
+			header: "User agent",
+			render: (row) => (
+				<Box component="span" sx={{ display: "inline-block", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>
+					{row.userAgent ?? "-"}
+				</Box>
+			),
+		},
+	];
 
 	return (
 		<Container>
 			<PageHeader title="Audit trail" subtitle="What changed, by whom, and from where." />
-			<Box>
-				<Stack
-					direction={{ xs: "column", sm: "row" }}
-					spacing={2}
-					flexWrap="wrap"
-					sx={{
-						overflowX: "auto",
-						margin: "1rem",
-						gap: "1rem",
-						padding: "1rem",
-					}}>
-					<FormControl fullWidth sx={{ maxWidth: { sm: 160 } }}>
-						<InputLabel id="action-select-label">Action</InputLabel>
-						<Select
-							sx={{ width: "8rem" }}
-							labelId="action-select-label"
-							id="action-select"
-							name="action"
-							value={query.action}
-							label="Action"
-							onChange={handleInputChange}>
-							<MenuItem value="">
-								<em>None</em>
+
+			<Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ my: 2 }}>
+				<FormControl sx={{ minWidth: 180 }}>
+					<InputLabel id="audit-action-label">Action</InputLabel>
+					<Select
+						labelId="audit-action-label"
+						label="Action"
+						value={query.action}
+						onChange={(event) => setQuery((prev) => ({ ...prev, action: event.target.value }))}>
+						<MenuItem value="">
+							<em>Any</em>
+						</MenuItem>
+						{ALLOWED_ACTIONS.map((action) => (
+							<MenuItem key={action} value={action}>
+								{action}
 							</MenuItem>
-							{ALLOWED_ACTIONS.map((action) => (
-								<MenuItem key={action} value={action}>
-									{action}
-								</MenuItem>
-							))}
-						</Select>
-					</FormControl>
+						))}
+					</Select>
+				</FormControl>
+				<TextField
+					label="From"
+					type="date"
+					value={query.from}
+					onChange={(event) => setQuery((prev) => ({ ...prev, from: event.target.value }))}
+					slotProps={{ inputLabel: { shrink: true } }}
+				/>
+				<TextField
+					label="To"
+					type="date"
+					value={query.to}
+					onChange={(event) => setQuery((prev) => ({ ...prev, to: event.target.value }))}
+					slotProps={{ inputLabel: { shrink: true } }}
+				/>
+				<Button
+					variant="contained"
+					onClick={() => {
+						setPage(1);
+						setApplied(query);
+					}}>
+					Search
+				</Button>
+				<Button
+					variant="text"
+					onClick={() => {
+						setQuery({ action: "", from: "", to: "" });
+						setPage(1);
+						setApplied({ action: "", from: "", to: "" });
+					}}>
+					Clear
+				</Button>
+			</Stack>
 
-					<TextField
-						label="Start Date"
-						name="startDate"
-						type="date"
-						value={query.startDate}
-						onChange={handleInputChange}
-						slotProps={{ inputLabel: { shrink: true } }}
-						sx={{ maxWidth: { sm: 180 } }}
-					/>
-					<TextField
-						label="End Date"
-						name="endDate"
-						type="date"
-						value={query.endDate}
-						onChange={handleInputChange}
-						slotProps={{ inputLabel: { shrink: true } }}
-						sx={{ maxWidth: { sm: 180 } }}
-					/>
-					<Button
-						variant="contained"
-						onClick={handleSearch}
-						sx={{ maxWidth: { sm: "auto" } }}>
-						Search
-					</Button>
-				</Stack>
-
-				<TableContainer component={Paper}>
-					<Table>
-						<TableHead>
-							<TableRow>
-								<TableCell>Timestamp</TableCell>
-								<TableCell>User ID</TableCell>
-								<TableCell>Action</TableCell>
-								<TableCell>Entity Name</TableCell>
-								<TableCell>Entity ID</TableCell>
-								<TableCell>IP Address</TableCell>
-								<TableCell>User Agent</TableCell>
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{data.length > 0 ? (
-								data.map((row) => (
-									<TableRow key={row.id}>
-										<TableCell>
-											{row.timestamp
-												? new Date(row.timestamp).toLocaleString()
-												: "-"}
-										</TableCell>
-										<TableCell>{row.userId}</TableCell>
-										<TableCell>{row.action}</TableCell>
-										<TableCell>{row.entityName}</TableCell>
-										<TableCell>{row.entityId}</TableCell>
-										<TableCell>{row.ipAddress}</TableCell>
-										<TableCell>{row.userAgent}</TableCell>
-									</TableRow>
-								))
-							) : (
-								<TableRow>
-									<TableCell colSpan={7} align="center">
-										No audit records found.
-									</TableCell>
-								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				</TableContainer>
-
-				<Box display="flex" justifyContent="center" mt={2}>
-					<Pagination
-						count={totalPages}
-						page={page}
-						onChange={(_event, value) => setPage(value)}
-						color="primary"
-					/>
-				</Box>
-			</Box>
-			<Snackbar
-				open={snackbar.open}
-				autoHideDuration={3000}
-				onClose={handleCloseSnackbar}>
-				<Alert
-					onClose={handleCloseSnackbar}
-					severity={snackbar.severity}
-					sx={{ width: "100%" }}>
-					{snackbar.message}
-				</Alert>
-			</Snackbar>
+			<DataTable
+				columns={columns}
+				rows={rows}
+				getRowId={(row) => row.id}
+				loading={loading}
+				error={loadError}
+				onRetry={() => void load()}
+				emptyMessage="No audit records match these filters."
+				footer={
+					totalCount > 0 && totalPages > 1 ? (
+						<Box sx={{ display: "flex", justifyContent: "center", mt: 3 }}>
+							<Pagination count={totalPages} page={page} onChange={(_e, next) => setPage(next)} />
+						</Box>
+					) : undefined
+				}
+			/>
 		</Container>
 	);
 };

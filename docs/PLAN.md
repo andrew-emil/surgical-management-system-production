@@ -789,3 +789,19 @@ is the honest state rather than a row ticked as done.
 Fixed in the same pass: the drawer fetched notifications from `/notification/{userId}`, a second copy
 of a call the `useNotifications` hook already makes against the live `GET /api/notifications`. The
 duplicate is gone; a signed-in load now shows no 404 from notifications at all.
+
+### Audit trail rewired
+
+`/admin/audit` does not exist and neither did the shape it read: the screen called `/admin/audit`
+with `startDate`/`endDate`, expected `{ results, pagination }`, and only fetched once all three
+filters were set, so it was empty on arrival. It calls `GET /api/audit?action&from&to&page&pageSize`
+now (PagedResult<AuditEntryDto>) and draws through `DataTable`: When, Actor, Action, Entity, IP, User
+agent, with a table error state and Retry, and the pager only when there is more than one page.
+
+The action list comes from the API rather than from the old Node names: the API's own 400 for an
+invalid action names the enum - Login, LoginFailed, Logout, TokenRefreshed, TokenReuseDetected,
+Signup, VerifyOtp, PasswordReset, Insert, Update, Delete, Approve, Reject, Export, DailyCleanup.
+
+Verified: 20 rows on arrival with real entries (admin@example.com, Login, User · cbf56daa,
+127.0.0.1), pager over 110 records / 22 pages, and filtering by Login re-issues
+`GET /api/audit?page=1&pageSize=20&action=Login` (`docs/screens/phase5/rewire/audit-rewired.png`).
