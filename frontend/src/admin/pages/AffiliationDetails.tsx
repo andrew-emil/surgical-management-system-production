@@ -1,104 +1,133 @@
 import {
-	Container,
-	Skeleton,
+	Alert,
+	AlertTitle,
+	Box,
+	Button,
 	Card,
 	CardContent,
-	Typography,
+	Chip,
+	Container,
+	Divider,
+	IconButton,
 	List,
 	ListItem,
 	ListItemText,
-	IconButton,
-	Button,
-	Divider,
-	Chip,
-	Box,
+	Paper,
+	Rating,
+	Skeleton,
 	Table,
 	TableBody,
 	TableCell,
 	TableContainer,
 	TableHead,
 	TableRow,
-	Paper,
-	Rating,
-	Alert,
-	AlertTitle,
+	Typography,
 } from "@mui/material";
-import { Edit, Delete, Add } from "@mui/icons-material";
+import { Add, Delete, Edit } from "@mui/icons-material";
 import { useEffect, useState } from "react";
-import axiosClient from "./../../axiosClient";
 import { useNavigate } from "react-router-dom";
-import PropTypes from "prop-types";
 
-const AffiliationDetails = ({ affiliationId }) => {
+import axiosClient from "./../../axiosClient";
+import { getApiMessage } from "../../types/errors";
+
+/** The old Node API's affiliation detail and team-performance shapes. */
+interface DepartmentRow {
+	id: number;
+	name?: string;
+}
+
+interface AffiliationDetail {
+	name?: string;
+	institution_type?: string;
+	address?: string;
+	city?: string;
+	country?: string;
+	departments?: DepartmentRow[];
+}
+
+interface TeamPerformanceRow {
+	doctorName?: string;
+	avg_surgeries?: number;
+	avg_rating?: number;
+}
+
+interface AffiliationDetailsProps {
+	affiliationId?: string | null;
+}
+
+const AffiliationDetails = ({ affiliationId }: AffiliationDetailsProps = {}) => {
 	const navigate = useNavigate();
-	const [affiliation, setAffiliation] = useState(null);
+	const [affiliation, setAffiliation] = useState<AffiliationDetail | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [buttonLoading, setButtonLoading] = useState(false);
-	const [teams, setTeams] = useState([]);
-	const [err, setErr] = useState(null);
-	const [msg, setMsg] = useState(null);
+	const [teams, setTeams] = useState<TeamPerformanceRow[]>([]);
+	const [error, setError] = useState<string | null>(null);
+	const [message, setMessage] = useState<string | null>(null);
 
 	useEffect(() => {
-		if (affiliationId) {
-			const fetchAllData = async () => {
-				try {
-					const [affiliationResponse, performanceResponse] = await Promise.all([
-						axiosClient.get(`affiliation/${affiliationId}`, {
-							withCredentials: true,
-						}),
-						axiosClient.get(
-							`admin/dashboard/team-performance/${affiliationId}`,
-							{
-								withCredentials: true,
-							}
-						),
-					]);
+		let active = true;
 
-					setAffiliation(affiliationResponse.data);
-					setTeams(performanceResponse.data.teams);
-				} catch (err) {
-					setErr(err.response.data.message);
-				} finally {
-					setLoading(false);
-				}
-			};
-			fetchAllData();
+		if (!affiliationId) {
+			setLoading(false);
+			return;
 		}
+
+		const fetchAllData = async () => {
+			try {
+				const [affiliationResponse, performanceResponse] = await Promise.all([
+					axiosClient.get<AffiliationDetail>(`affiliation/${affiliationId}`),
+					axiosClient.get<{ teams?: TeamPerformanceRow[] }>(
+						`admin/dashboard/team-performance/${affiliationId}`
+					),
+				]);
+
+				if (!active) return;
+				setAffiliation(affiliationResponse.data);
+				setTeams(performanceResponse.data.teams ?? []);
+			} catch (caught) {
+				if (active)
+					setError(
+						getApiMessage(caught, "The affiliation could not be loaded.")
+					);
+			} finally {
+				if (active) setLoading(false);
+			}
+		};
+
+		void fetchAllData();
+
+		return () => {
+			active = false;
+		};
 	}, [affiliationId]);
 
-	const handleAddDepartment = () => {
-		navigate(`/admin/add-department?id=${affiliationId}`);
-	};
-
-	const handleUpdateDepartment = (department) => {
-		navigate(`/admin/edit-department`, {
-			state: {
-				department,
-			},
-		});
-	};
-
-	const handleDeleteDepartment = async (departmentId) => {
+	const handleDeleteDepartment = async (departmentId: number) => {
 		setButtonLoading(true);
-		setMsg(null);
-		setErr(null);
+		setMessage(null);
+		setError(null);
+
 		try {
-			await axiosClient.delete(`/departments/${departmentId}`, {
-				withCredentials: true,
-			});
-			const departments = affiliation.departments.filter(
-				(depart) => depart.id === departmentId
+			await axiosClient.delete(`/departments/${departmentId}`);
+			// Keep the other departments: the old filter compared with === and dropped them all.
+			setAffiliation((prev) =>
+				prev
+					? {
+							...prev,
+							departments: (prev.departments ?? []).filter(
+								(department) => department.id !== departmentId
+							),
+						}
+					: prev
 			);
-			setAffiliation((prev) => ({ ...prev, departments }));
-			setMsg("department deleted successfully");
-		} catch (err) {
-			setErr(err.response.data.message);
+			setMessage("department deleted successfully");
+		} catch (caught) {
+			setError(getApiMessage(caught, "The department could not be deleted."));
 		} finally {
 			setButtonLoading(false);
 		}
 	};
 
-	if (loading || !affiliation) {
+	if (loading) {
 		return (
 			<Container sx={{ mt: 4 }}>
 				<Skeleton variant="rounded" height={400} />
@@ -107,19 +136,30 @@ const AffiliationDetails = ({ affiliationId }) => {
 		);
 	}
 
+	if (!affiliationId || !affiliation) {
+		return (
+			<Container sx={{ mt: 4 }}>
+				<Alert severity="info">
+					<AlertTitle>No affiliation selected</AlertTitle>
+					Open this page from the affiliation list.
+				</Alert>
+			</Container>
+		);
+	}
+
 	return (
 		<Container sx={{ marginY: "1rem" }}>
 			<Card elevation={3} sx={{ mb: 4 }}>
-				{err && (
+				{error && (
 					<Alert severity="error" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Error</AlertTitle>
-						{err}
+						{error}
 					</Alert>
 				)}
-				{msg && (
+				{message && (
 					<Alert severity="success" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Success</AlertTitle>
-						{msg}
+						{message}
 					</Alert>
 				)}
 				<CardContent>
@@ -160,14 +200,16 @@ const AffiliationDetails = ({ affiliationId }) => {
 						<Button
 							variant="outlined"
 							startIcon={<Add />}
-							onClick={handleAddDepartment}
+							onClick={() =>
+								navigate(`/admin/add-department?id=${affiliationId}`)
+							}
 							disabled={buttonLoading}>
 							Add Department
 						</Button>
 					</Box>
 
 					<List>
-						{affiliation.departments?.map((department) => (
+						{(affiliation.departments ?? []).map((department) => (
 							<ListItem
 								key={department.id}
 								secondaryAction={
@@ -175,7 +217,11 @@ const AffiliationDetails = ({ affiliationId }) => {
 										<IconButton
 											edge="end"
 											aria-label="edit"
-											onClick={() => handleUpdateDepartment(department)}
+											onClick={() =>
+												navigate(`/admin/edit-department`, {
+													state: { department },
+												})
+											}
 											sx={{ mr: 1 }}
 											disabled={buttonLoading}>
 											<Edit />
@@ -183,7 +229,9 @@ const AffiliationDetails = ({ affiliationId }) => {
 										<IconButton
 											edge="end"
 											aria-label="delete"
-											onClick={() => handleDeleteDepartment(department.id)}
+											onClick={() =>
+												void handleDeleteDepartment(department.id)
+											}
 											disabled={buttonLoading}>
 											<Delete sx={{ color: "red" }} />
 										</IconButton>
@@ -196,7 +244,6 @@ const AffiliationDetails = ({ affiliationId }) => {
 				</CardContent>
 			</Card>
 
-			{/* Team Performance Section */}
 			<Card elevation={3}>
 				<CardContent>
 					<Typography variant="h5" gutterBottom>
@@ -217,14 +264,14 @@ const AffiliationDetails = ({ affiliationId }) => {
 									<TableRow key={team.doctorName}>
 										<TableCell>{team.doctorName}</TableCell>
 										<TableCell align="right">
-											{team.avg_surgeries ? team.avg_surgeries : "N/A"}
+											{team.avg_surgeries ?? "N/A"}
 										</TableCell>
 										<TableCell align="right">
 											<Typography variant="h5">
-												{team.avg_rating ? team.avg_rating : "N/A"}
+												{team.avg_rating ?? "N/A"}
 											</Typography>
 											<Rating
-												value={team.avg_rating || 0}
+												value={team.avg_rating ?? 0}
 												precision={0.5}
 												readOnly
 												size="large"
@@ -245,10 +292,6 @@ const AffiliationDetails = ({ affiliationId }) => {
 			</Card>
 		</Container>
 	);
-};
-
-AffiliationDetails.propTypes = {
-	affiliationId: PropTypes.string,
 };
 
 export default AffiliationDetails;
