@@ -244,7 +244,7 @@ const navSections = [
 	{
 		label: "Admin",
 		items: [
-			{ to: "/admin", label: "Admin Pannel", icon: <AdminPanelSettingsIcon /> },
+			{ to: "/admin", label: "Admin Panel", icon: <AdminPanelSettingsIcon /> },
 			{ to: "/surgical-roles", label: "Surgical Roles", icon: <ThreePIcon /> },
 			{ to: "/procedure-types", label: "Procedure Types", icon: <CallToActionIcon /> },
 		],
