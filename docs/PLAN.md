@@ -676,3 +676,12 @@ so the page survives a refresh would be a product change made for a test's conve
 consequences, so it is not done. `/otp` carries axe-core instead, the same engine Lighthouse runs,
 inside the real login flow in both themes: 0 violations, 24 passes, 0 incomplete
 (`docs/screens/phase5/lighthouse/axe_otp_light.json`, `axe_otp_dark.json`).
+
+### Piece 5, users screen: the live shape (recorded before the edit)
+
+`GET /api/users/list` answers `{ items, page, pageSize, totalCount, totalPages }`, and an item is
+`{ id, firstName, lastName, fullName, email, phoneNumber, roleName, departmentName, affiliationName,
+accountStatus, lastLoginAt }`. The screen currently calls `/admin/users?page=1` (404) and reads
+`{ users, pagination: { currentPage, pages, total } }` with snake_case names, so every field it draws
+is wrong as well as the URL. Its Promote/Delegate buttons map to `PATCH /api/users/{id}/role`; the
+delegate dialog needs `GET /api/roles/{id}/children`.
