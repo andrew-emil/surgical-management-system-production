@@ -4,6 +4,8 @@ import {
 	AlertTitle,
 	Box,
 	Button,
+	Checkbox,
+	FormControlLabel,
 	MenuItem,
 	Skeleton,
 	Typography,
@@ -17,6 +19,7 @@ import {
 	FormTextField,
 } from "../../components/StyledComponents";
 import { getApiMessage } from "../../types/errors";
+import { spacingScale } from "../../theme/tokens";
 
 const OUTCOME = {
 	SUCCESS: "success",
@@ -41,7 +44,9 @@ interface PostSurgeryForm {
 
 export default function PostSurgery() {
 	const query = new URLSearchParams(useLocation().search);
-	const id = Number.parseInt(query.get("id") ?? "", 10);
+	// The surgery id is a Guid since the .NET API; Number.parseInt turned it into its leading
+	// digits, so every save went to /surgeries/1/outcome and answered 404.
+	const id = query.get("id") ?? "";
 
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -55,6 +60,9 @@ export default function PostSurgery() {
 		dischargeStatus: "",
 		caseNotes: "",
 	});
+	// "No complications" is a statement, not a note: ticking it stores an empty list instead of a
+	// free-text "None" that would later read as a complication named None on the charts.
+	const [noComplications, setNoComplications] = useState(false);
 
 	const handleChange = (
 		event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -72,12 +80,14 @@ export default function PostSurgery() {
 			surgicalTimeMinutes: Number(formData.surgicalTimeMinutes),
 			outcome: formData.outcome || "Success",
 			dischargeStatus: formData.dischargeStatus || "Discharged",
-			complications: formData.complications
-				? String(formData.complications)
-						.split(",")
-						.map((entry) => entry.trim())
-						.filter(Boolean)
-				: [],
+			complications: noComplications
+				? []
+				: formData.complications
+					? String(formData.complications)
+							.split(",")
+							.map((entry) => entry.trim())
+							.filter(Boolean)
+					: [],
 			caseNotes: formData.caseNotes || undefined,
 		};
 
@@ -141,6 +151,24 @@ export default function PostSurgery() {
 							</MenuItem>
 						))}
 					</FormTextField>
+					<FormControlLabel
+						sx={{ display: "block", mb: `${spacingScale.sm}px` }}
+						control={
+							<Checkbox
+								checked={noComplications}
+								onChange={(event) => {
+									setNoComplications(event.target.checked);
+									// The field is the only way a complication gets typed, so it is
+									// cleared when the doctor says there were none.
+									if (event.target.checked) {
+										setFormData((prev) => ({ ...prev, complications: "" }));
+									}
+								}}
+								inputProps={{ "aria-label": "No complications" }}
+							/>
+						}
+						label="No complications"
+					/>
 					<FormTextField
 						fullWidth
 						label="Complications"
@@ -149,6 +177,12 @@ export default function PostSurgery() {
 						rows={3}
 						value={formData.complications}
 						onChange={handleChange}
+						disabled={noComplications}
+						helperText={
+							noComplications
+								? "Saved with no complications recorded."
+								: "Separate several with a comma."
+						}
 						inputProps={{ maxLength: 1000 }}
 					/>
 					<FormTextField
