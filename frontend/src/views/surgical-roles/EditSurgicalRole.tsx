@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
+import { getApiMessage } from "../../types/errors";
 import FeedbackForm from "../../components/FeedbackForm";
 import {
 	FormButton,
@@ -19,26 +20,27 @@ const EditSurgicalRole = () => {
 	const [loading, setLoading] = useState(false);
 	const [feedback, setFeedback] = useState({ error: "", message: "" });
 
-	const handleInputChange = (e) => {
+	const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		setName(e.target.value);
 	};
 
-	const onSubmit = async (e) => {
+	const onSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		setLoading(true);
 		setFeedback({ error: "", message: "" });
 		try {
-			const response = await updateSurgicalRole({ name }, roleId);
+			const response = await updateSurgicalRole({ name }, Number(roleId));
 			setFeedback({
-				message: response.message || "Role updated successfully.",
+				message: ("message" in response && response.message) || "Role updated successfully.",
 				error: "",
 			});
 		} catch (err) {
 			setFeedback({
 				message: "",
-				error:
-					err?.response?.data?.message ||
-					"An error occurred while updating the surgical role.",
+				error: getApiMessage(
+					err,
+					"An error occurred while updating the surgical role."
+				),
 			});
 		} finally {
 			setLoading(false);

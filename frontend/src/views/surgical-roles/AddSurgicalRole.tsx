@@ -10,20 +10,20 @@ import {
 } from "../../components/StyledComponents";
 
 const AddSurgicalRole = () => {
-	const nameRef = useRef();
+	const nameRef = useRef<HTMLInputElement>(null);
 	const [feedback, setFeedback] = useState({ message: "", error: "" });
 	const [isLoading, setIsLoading] = useState(false);
 
-	const submit = async (ev) => {
+	const submit = async (ev: React.FormEvent) => {
 		ev.preventDefault();
 		setIsLoading(true);
 		setFeedback({ message: "", error: "" });
 		const payload = {
-			name: nameRef.current.value,
+			name: nameRef.current?.value ?? "",
 		};
 
-		const { response } = await addSurgicalRole(payload);
-		if (response.error) {
+		const response = await addSurgicalRole(payload);
+		if ("error" in response) {
 			setFeedback({ message: "", error: response.error });
 			setIsLoading(false);
 			return;

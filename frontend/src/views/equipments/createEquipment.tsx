@@ -9,10 +9,9 @@ import {
 	FormTextField,
 	FormTitle,
 } from "../../components/StyledComponents";
-import { convertImage } from "../../utils/convertImage";
 
 export default function CreateEquipments() {
-	const [picture, setPicture] = useState(null);
+	const [picture, setPicture] = useState<File | null>(null);
 	const actionData = useActionData();
 
 	const navigation = useNavigation();
@@ -44,11 +43,7 @@ export default function CreateEquipments() {
 							<Avatar
 								sx={{ width: 100, height: 100 }}
 								src={
-									picture
-										? URL.createObjectURL(picture)
-										: picture?.data
-											? convertImage(picture.data)
-											: null
+									picture ? URL.createObjectURL(picture) : undefined
 								}
 							/>
 							<input
@@ -57,7 +52,7 @@ export default function CreateEquipments() {
 								accept="image/*"
 								name="photo"
 								onChange={(e) => {
-									setPicture(e.target.files[0]);
+									setPicture(e.target.files?.[0] ?? null);
 								}}
 							/>
 						</Box>

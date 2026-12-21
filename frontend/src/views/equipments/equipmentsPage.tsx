@@ -1,5 +1,4 @@
 import * as React from "react";
-import PropTypes from "prop-types";
 import { alpha } from "@mui/material/styles";
 import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
@@ -25,9 +24,19 @@ import { FormButton } from "../../components/StyledComponents";
 import { convertImage } from "../../utils/convertImage";
 import EditIcon from "@mui/icons-material/Edit";
 
+interface EquipmentRow {
+  id: string | number;
+  name: string;
+  photo: string;
+}
+
 export default function Equipments() {
-  const [rows, setRows] = React.useState([]);
-  function createData(id, name, photo) {
+  const [rows, setRows] = React.useState<EquipmentRow[]>([]);
+  function createData(
+    id: string | number,
+    name: string,
+    photo: string
+  ): EquipmentRow {
     return {
       id,
       name,
@@ -39,18 +48,22 @@ export default function Equipments() {
     axiosClient
       .get(`/surgery-equipments`, { withCredentials: true })
       .then(async ({ data }) => {
-        const newRows = data.equipments.map((eq) =>
+        const newRows = (data as { equipments: Array<{ id: string | number; equipment_name: string; photo: { data: ArrayBuffer } }> }).equipments.map((eq) =>
           createData(eq.id, eq.equipment_name, convertImage(eq.photo.data))
         );
 
         setRows(newRows);
       })
-      .catch((err) => {
-        
+      .catch(() => {
+        setRows([]);
       });
   }, []);
 
-  function descendingComparator(a, b, orderBy) {
+  function descendingComparator(
+    a: EquipmentRow,
+    b: EquipmentRow,
+    orderBy: keyof EquipmentRow
+  ) {
     if (b[orderBy] < a[orderBy]) {
       return -1;
     }
@@ -60,10 +73,10 @@ export default function Equipments() {
     return 0;
   }
 
-  function getComparator(order, orderBy) {
+  function getComparator(order: "asc" | "desc", orderBy: keyof EquipmentRow) {
     return order === "desc"
-      ? (a, b) => descendingComparator(a, b, orderBy)
-      : (a, b) => -descendingComparator(a, b, orderBy);
+      ? (a: EquipmentRow, b: EquipmentRow) => descendingComparator(a, b, orderBy)
+      : (a: EquipmentRow, b: EquipmentRow) => -descendingComparator(a, b, orderBy);
   }
 
   const headCells = [
@@ -87,7 +100,19 @@ export default function Equipments() {
     },
   ];
 
-  function EnhancedTableHead(props) {
+  interface HeadProps {
+    numSelected: number;
+    onRequestSort: (
+      event: React.MouseEvent<unknown>,
+      property: keyof EquipmentRow
+    ) => void;
+    onSelectAllClick: (event: React.ChangeEvent<HTMLInputElement>) => void;
+    order: "asc" | "desc";
+    orderBy: keyof EquipmentRow;
+    rowCount: number;
+  }
+
+  function EnhancedTableHead(props: HeadProps) {
     const {
       onSelectAllClick,
       order,
@@ -96,7 +121,9 @@ export default function Equipments() {
       rowCount,
       onRequestSort,
     } = props;
-    const createSortHandler = (property) => (event) => {
+    const createSortHandler =
+      (property: keyof EquipmentRow) =>
+      (event: React.MouseEvent<unknown>) => {
       onRequestSort(event, property);
     };
 
@@ -124,7 +151,7 @@ export default function Equipments() {
               <TableSortLabel
                 active={orderBy === headCell.id}
                 direction={orderBy === headCell.id ? order : "asc"}
-                onClick={createSortHandler(headCell.id)}
+                onClick={createSortHandler(headCell.id as keyof EquipmentRow)}
               >
                 {headCell.label}
                 {orderBy === headCell.id ? (
@@ -142,16 +169,10 @@ export default function Equipments() {
     );
   }
 
-  EnhancedTableHead.propTypes = {
-    numSelected: PropTypes.number.isRequired,
-    onRequestSort: PropTypes.func.isRequired,
-    onSelectAllClick: PropTypes.func.isRequired,
-    order: PropTypes.oneOf(["asc", "desc"]).isRequired,
-    orderBy: PropTypes.string.isRequired,
-    rowCount: PropTypes.number.isRequired,
-  };
-
-  function EnhancedTableToolbar(props) {
+  function EnhancedTableToolbar(props: {
+    numSelected: number;
+    selected: Array<string | number>;
+  }) {
     const { numSelected, selected } = props;
     return (
       <Toolbar
@@ -210,25 +231,23 @@ export default function Equipments() {
     );
   }
 
-  EnhancedTableToolbar.propTypes = {
-    numSelected: PropTypes.number.isRequired,
-    selected: PropTypes.array.isRequired,
-  };
-
-  const [order, setOrder] = React.useState("asc");
-  const [orderBy, setOrderBy] = React.useState("name");
-  const [selected, setSelected] = React.useState([]);
+  const [order, setOrder] = React.useState<"asc" | "desc">("asc");
+  const [orderBy, setOrderBy] = React.useState<keyof EquipmentRow>("name");
+  const [selected, setSelected] = React.useState<Array<string | number>>([]);
   const [page, setPage] = React.useState(0);
   const [dense, setDense] = React.useState(false);
   const [rowsPerPage, setRowsPerPage] = React.useState(5);
 
-  const handleRequestSort = (event, property) => {
+  const handleRequestSort = (
+    _event: React.MouseEvent<unknown>,
+    property: keyof EquipmentRow
+  ) => {
     const isAsc = orderBy === property && order === "asc";
     setOrder(isAsc ? "desc" : "asc");
     setOrderBy(property);
   };
 
-  const handleSelectAllClick = (event) => {
+  const handleSelectAllClick = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.checked) {
       const newSelected = rows.map((n) => n.id);
       setSelected(newSelected);
@@ -237,9 +256,9 @@ export default function Equipments() {
     setSelected([]);
   };
 
-  const handleClick = (event, id) => {
+  const handleClick = (_event: React.MouseEvent<unknown>, id: string | number) => {
     const selectedIndex = selected.indexOf(id);
-    let newSelected = [];
+    let newSelected: Array<string | number> = [];
 
     if (selectedIndex === -1) {
       newSelected = newSelected.concat(selected, id);
@@ -257,29 +276,33 @@ export default function Equipments() {
     setSelected(newSelected);
   };
 
-  const handleChangePage = (event, newPage) => {
+  const handleChangePage = (_event: unknown, newPage: number) => {
     setPage(newPage);
   };
 
-  const handleChangeRowsPerPage = (event) => {
+  const handleChangeRowsPerPage = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
     setRowsPerPage(parseInt(event.target.value, 10));
     setPage(0);
   };
 
-  const handleChangeDense = (event) => {
+  const handleChangeDense = (event: React.ChangeEvent<HTMLInputElement>) => {
     setDense(event.target.checked);
   };
 
   const emptyRows =
     page > 0 ? Math.max(0, (1 + page) * rowsPerPage - rows.length) : 0;
 
-  const visibleRows = React.useMemo(() =>
-    [...rows]
-      .sort(getComparator(order, orderBy))
-      .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
+  const visibleRows = React.useMemo<EquipmentRow[]>(
+    () =>
+      [...rows]
+        .sort(getComparator(order, orderBy))
+        .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
+    [rows, order, orderBy, page, rowsPerPage]
   );
 
-  const handleEditClick = (id) => {
+  const handleEditClick = (id: string | number) => {
     window.location.href = `/edit-equipment?id=${id}`;
   };
 

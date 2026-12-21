@@ -15,6 +15,7 @@ import {
 	FormControl,
 } from "@mui/material";
 import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 
 const category = {
 	PS: "supervised",
@@ -24,23 +25,23 @@ const category = {
 };
 
 const AddProcedureType = () => {
-	const nameRef = useRef();
-	const [err, setErr] = useState(null);
+	const nameRef = useRef<HTMLInputElement>(null);
+	const [err, setErr] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
-	const [msg, setMsg] = useState(null);
+	const [msg, setMsg] = useState<string | null>(null);
 	const [selectedType, setSelectedType] = useState(Object.values(category)[0]);
 
-	const handleChange = (event) => {
+	const handleChange = (event: { target: { value: string } }) => {
 		setSelectedType(event.target.value);
 	};
 
-	const submit = async (ev) => {
+	const submit = async (ev: React.FormEvent) => {
 		ev.preventDefault();
 		setIsLoading(true);
 		setErr(null);
 		setMsg(null);
 		const payload = {
-			name: nameRef.current.value,
+			name: nameRef.current?.value ?? "",
 			category: selectedType,
 		};
 
@@ -51,9 +52,8 @@ const AddProcedureType = () => {
 
 			const { data } = response;
 			setMsg(data.message);
-		} catch (err) {
-			console.error(err);
-			setErr(err.response.data.message);
+		} catch (error) {
+			setErr(getApiMessage(error, "Error adding procedure type"));
 		} finally {
 			setIsLoading(false);
 		}

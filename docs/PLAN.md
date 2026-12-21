@@ -39,6 +39,20 @@ Verification for this model (E2E script 4 in section 7): 5 wrong passwords for o
 
 Already proven, against a real PostgreSQL 16 (the lockout window was simulated by moving `lockout_end_at` into the past, so this proves the code honours the stored expiry, not that an hour elapses in real time): 5 wrong passwords returned 401 with no 429, the correct password was then refused while locked, a different account on the same IP was not throttled, and after the window the correct password succeeded with the counter cleared.
 
+### Admin pages: held out of the TypeScript batches (decided 21 Dec)
+
+The 14 pages under `frontend/src/admin/` are **not** part of the batch-by-batch TypeScript conversion. They are rebuilt once, in the UI phase, against the .NET API.
+
+Why: converting them as they stand costs about 250 type errors, every one of them against field shapes from the old Node API that the .NET API does not return (`institution_type` vs `institutionType`, `doctorName`, `avg_surgeries`, `avg_rating`, plus `location.state` objects). Typing those shapes and then deleting them when the pages are rebuilt is work done twice. The audit's B-series bugs in those pages (B7, B8, B10, B11, UsersPage, PendingUsers, AuditTrailTable, ReportPanel) are fixed as part of the rebuild, not typed into code that is going away.
+
+This is a deferral, not a cancellation, and the phase has hard exit conditions:
+- Phase 5 (admin rebuild) is a **required** phase, not optional.
+- It ends with **zero `.jsx`/`.js` files under `frontend/src/`** and `npm run lint` clean.
+- The project is not done while any `.jsx` remains, whatever else is finished.
+- If the rebuild turns out bigger than a phase, that is reported before it starts, not discovered halfway.
+
+Known-open lint number while this is deferred: **39 errors / 17 warnings**, all in `admin/` pages and the auth views that phase 3 rewrites. Batch 1 started at 46/21, batch 2 took it to 39/18, batch 3 to 39/17. This number must not go up, and must reach zero at the end of phase 5.
+
 ## 1. Target repo layout (one production repo)
 
 surgical-management-system-production

@@ -14,6 +14,7 @@ import {
 import { useState } from "react";
 import { useLoaderData, useNavigate, useNavigation } from "react-router";
 import { deleteSurgicalRole } from "../../services/apiSurgicalRole";
+import type { SurgicalRole } from "../../types/api";
 import FeedbackForm from "./../../components/FeedbackForm";
 
 const SurgicalRolePage = () => {
@@ -23,25 +24,27 @@ const SurgicalRolePage = () => {
 
 	const [surgicalRoles, setSurgicalRoles] = useState(initialSurgicalRoles);
 	const [feedback, setFeedback] = useState({ message: "", error: "" });
-	const [deletingId, setDeletingId] = useState(null);
+	const [deletingId, setDeletingId] = useState<number | null>(null);
 
 	const isLoading = navigation.state === "loading";
 	const isIdle = navigation.state === "idle";
 
-	const handleDeleteRole = async (roleId) => {
+	const handleDeleteRole = async (roleId: number) => {
 		setDeletingId(roleId);
 		const response = await deleteSurgicalRole(roleId);
-		if (response.error) {
+		if ("error" in response) {
 			setFeedback({ message: "", error: response.error });
 			setDeletingId(null);
 			return;
 		}
 		setFeedback({ message: response.message, error: "" });
-		setSurgicalRoles((prev) => prev.filter((role) => role.id !== roleId));
+		setSurgicalRoles((prev: SurgicalRole[]) =>
+			prev.filter((role: SurgicalRole) => role.id !== roleId)
+		);
 		setDeletingId(null);
 	};
 
-	const handleEditRole = (role) => {
+	const handleEditRole = (role: SurgicalRole) => {
 		navigate(
 			`/surgical-roles/edit?id=${role.id}&name=${encodeURIComponent(role.name)}`
 		);
@@ -54,7 +57,7 @@ const SurgicalRolePage = () => {
 	const renderRolesList = () => (
 		<List>
 			{surgicalRoles.length > 0 ? (
-				surgicalRoles.map((role) => (
+				surgicalRoles.map((role: SurgicalRole) => (
 					<ListItem
 						key={role.id}
 						divider

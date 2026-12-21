@@ -18,22 +18,24 @@ import { useLoaderData, useNavigate, useNavigation } from "react-router";
 import FeedbackForm from "../../components/FeedbackForm";
 import TableLoading from "../../components/TableLoading";
 import { deleteProcedureType } from "../../services/apiProcedureType";
+import type { ProcedureType } from "../../types/api";
 
 const ProcedureTypePage = () => {
-	const procedureTypes = useLoaderData();
+	const procedureTypes = (useLoaderData() ?? []) as ProcedureType[];
 	const [loading, setLoading] = useState(false);
-	const [ProcedureTypeState, setProcedureTypes] = useState(procedureTypes);
+	const [ProcedureTypeState, setProcedureTypes] = useState<ProcedureType[]>(procedureTypes);
 	const [feedback, setFeedback] = useState({ error: "", message: "" });
 	const navigate = useNavigate();
 	const navigation = useNavigation();
 
 	const handleAdd = () => navigate("/procedure-types/add");
-	const handleEdit = (id) => navigate(`/procedure-types/edit?id=${id}`);
+	const handleEdit = (id: number | string) =>
+		navigate(`/procedure-types/edit?id=${id}`);
 
-	const handleDelete = async (id) => {
+	const handleDelete = async (id: number) => {
 		setLoading(true);
 		const response = await deleteProcedureType(id);
-		if (response.error) {
+		if ("error" in response) {
 			setFeedback({ message: "", error: response.error });
 			setLoading(false);
 			return;
@@ -72,10 +74,10 @@ const ProcedureTypePage = () => {
 						</TableRow>
 					</TableHead>
 					<TableBody>
-						{ProcedureTypeState.map((proc) => (
+						{ProcedureTypeState.map((proc: ProcedureType) => (
 							<TableRow key={proc.id}>
 								<TableCell>{proc.name}</TableCell>
-								<TableCell>{proc.category || "N/A"}</TableCell>
+								<TableCell>{String((proc as { category?: string }).category ?? "N/A")}</TableCell>
 
 								<TableCell align="right">
 									<IconButton

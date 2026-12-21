@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 import {
   FormButton,
   FormContainer,
@@ -13,15 +14,15 @@ export default function EditEquipment() {
   const query = new URLSearchParams(useLocation().search);
   const id = query.get("id");
 
-  const [equipment, setEquipment] = useState(null);
+  const [equipment, setEquipment] = useState<{ equipment_name?: string; [key: string]: unknown } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [picture, setPicture] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const [redirect, setRedirect] = useState(null);
+  const [error, setError] = useState<string | null>(null);
+  const [picture, setPicture] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [redirect, setRedirect] = useState<boolean | null>(null);
 
-  const nameRef = useRef();
+  const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -31,12 +32,14 @@ export default function EditEquipment() {
         const data = res.data;
         setEquipment(data);
         setPicture(null); 
-        setImagePreview(convertImage(data?.photo?.data));
+        setImagePreview(
+          data?.photo?.data ? convertImage(data.photo.data) : null
+        );
         setLoading(false);
         setError(null);
       })
       .catch((error) => {
-        setError(error?.response?.data?.message || "Failed to load equipment.");
+        setError(getApiMessage(error, "Failed to load equipment."));
         setLoading(false);
       });
   }, [id]);
@@ -50,13 +53,13 @@ export default function EditEquipment() {
     }
   }, [picture]);
 
-  const submit = async (ev) => {
+  const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     setLoading(true);
     setError(null);
 
     const formData = new FormData();
-    formData.append("name", nameRef.current.value);
+    formData.append("name", nameRef.current?.value ?? "");
 
     if (picture instanceof File) {
       const base64Image = await new Promise((resolve, reject) => {
@@ -66,7 +69,7 @@ export default function EditEquipment() {
         reader.readAsDataURL(picture);
       });
 
-      formData.append("photo", base64Image);
+      formData.append("photo", String(base64Image));
     }
 
     axiosClient
@@ -136,16 +139,15 @@ export default function EditEquipment() {
         >
           <img
             style={{ width: 200, height: 200, borderRadius: 20 }}
-            src={imagePreview}
+            src={imagePreview ?? undefined}
           />
           <input
             id="picture-upload"
             type="file"
             accept="image/*"
             onChange={(e) => {
-              if (e.target.files[0]) {
-                setPicture(e.target.files[0]);
-              }
+              const file = e.target.files?.[0] ?? null;
+              if (file) setPicture(file);
             }}
           />
         </Box>

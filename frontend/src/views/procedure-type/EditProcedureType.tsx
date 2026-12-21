@@ -15,6 +15,7 @@ import {
 	FormControl
 } from "@mui/material";
 import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 import { useLocation } from "react-router";
 
 const category = {
@@ -26,27 +27,29 @@ const category = {
 
 const EditProcedureType = () => {
 	const location = useLocation();
-	const { procedure } = location.state;
+	const { procedure } = (location.state ?? {}) as {
+		procedure: { id: string | number; category?: string; name?: string };
+	};
 
-	const nameRef = useRef();
-	const [err, setErr] = useState(null);
+	const nameRef = useRef<HTMLInputElement>(null);
+	const [err, setErr] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
-	const [msg, setMsg] = useState(null);
-	const [selectedType, setSelectedType] = useState(
-		category[`${procedure.category}`]
+	const [msg, setMsg] = useState<string | null>(null);
+	const [selectedType, setSelectedType] = useState<string>(
+		category[`${procedure.category}` as keyof typeof category] ?? Object.values(category)[0]
 	);
 
-	const handleChange = (event) => {
+	const handleChange = (event: { target: { value: string } }) => {
 		setSelectedType(event.target.value);
 	};
 
-	const submit = async (ev) => {
+	const submit = async (ev: React.FormEvent) => {
 		ev.preventDefault();
 		setIsLoading(true);
 		setErr(null);
 		setMsg(null);
 		const payload = {
-			name: nameRef.current.value,
+			name: nameRef.current?.value ?? "",
 			category: selectedType,
 		};
 
@@ -61,9 +64,9 @@ const EditProcedureType = () => {
 
 			const { data } = response;
 			setMsg(data.message);
-		} catch (err) {
-			console.error(err);
-			setErr(err.response.message);
+		} catch (error) {
+			console.error(error);
+			setErr(getApiMessage(error, "Error updating procedure type"));
 		} finally {
 			setIsLoading(false);
 		}
