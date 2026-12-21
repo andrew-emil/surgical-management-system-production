@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SurgeryManagementSystem.Core.Authorization;
 using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Shared.DTOs.Roles;
 using SurgeryManagementSystem.Shared.DTOs.Users;
@@ -40,6 +41,32 @@ public class UsersController(IUserService userService) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<RoleTrainingRequirementDto>>> GetRoleRequirements(
         CancellationToken ct
     ) => Ok(await userService.GetRoleRequirementsAsync(GetCurrentUserId(), ct));
+
+    // Registration cannot activate an account on its own: a new applicant is Pending until an
+    // administrator approves them, so these three endpoints are what turns a registration into a
+    // usable account. They are the API behind the admin pending-users screen.
+    [HttpGet("pending"), Authorize(Policy = PermissionCodes.UsersApprove)]
+    public async Task<ActionResult<IReadOnlyList<PendingUserDto>>> GetPending(
+        CancellationToken ct
+    ) => Ok(await userService.GetPendingRegistrationsAsync(ct));
+
+    [HttpPost("{userId:guid}/approve"), Authorize(Policy = PermissionCodes.UsersApprove)]
+    public async Task<IActionResult> Approve(Guid userId, CancellationToken ct)
+    {
+        await userService.ApproveRegistrationAsync(userId, ct);
+        return Ok(new { message = "Registration approved" });
+    }
+
+    [HttpPost("{userId:guid}/reject"), Authorize(Policy = PermissionCodes.UsersApprove)]
+    public async Task<IActionResult> Reject(
+        Guid userId,
+        [FromBody] RejectUserDto? dto,
+        CancellationToken ct
+    )
+    {
+        await userService.RejectRegistrationAsync(userId, dto?.Reason, ct);
+        return Ok(new { message = "Registration rejected" });
+    }
 
     private Guid GetCurrentUserId()
     {

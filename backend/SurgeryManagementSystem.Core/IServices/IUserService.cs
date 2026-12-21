@@ -20,4 +20,15 @@ public interface IUserService
         Guid userId,
         CancellationToken ct = default
     );
+
+    /// <summary>Registrations waiting for approval, oldest first.</summary>
+    Task<IReadOnlyList<PendingUserDto>> GetPendingRegistrationsAsync(
+        CancellationToken ct = default
+    );
+
+    /// <summary>Activates a pending account so its owner can sign in.</summary>
+    Task ApproveRegistrationAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>Refuses a pending account, with an optional reason for the audit trail.</summary>
+    Task RejectRegistrationAsync(Guid userId, string? reason, CancellationToken ct = default);
 }

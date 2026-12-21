@@ -70,3 +70,25 @@ public record UserTrainingProgressDto(
     decimal CompletionPercentage,
     DateTimeOffset? LastCompletedAt
 );
+
+/// <summary>
+/// A registration waiting for an administrator. Registration cannot activate an account by
+/// itself: the applicant picks a role and a department, and someone has to accept that.
+/// </summary>
+public record PendingUserDto(
+    Guid Id,
+    string FirstName,
+    string LastName,
+    string Email,
+    string PhoneNumber,
+    string? RoleName,
+    string? DepartmentName,
+    string? AffiliationName,
+    DateTimeOffset RegisteredAt
+);
+
+public record RejectUserDto
+{
+    [MaxLength(500)]
+    public string? Reason { get; init; }
+}

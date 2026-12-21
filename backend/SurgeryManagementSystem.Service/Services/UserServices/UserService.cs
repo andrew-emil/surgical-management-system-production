@@ -341,6 +341,79 @@ public class UserService(
             .ToList();
     }
 
+    public async Task<IReadOnlyList<PendingUserDto>> GetPendingRegistrationsAsync(
+        CancellationToken ct = default
+    ) =>
+        await unitOfWork
+            .Repository<User>()
+            .Query()
+            .AsNoTracking()
+            .Where(u => !u.IsDeleted && u.AccountStatus == AccountStatus.Pending)
+            .OrderBy(u => u.CreatedAt)
+            .Select(u => new PendingUserDto(
+                u.Id,
+                u.FirstName,
+                u.LastName,
+                u.Email,
+                u.PhoneNumber,
+                u.Role != null ? u.Role.Name : null,
+                u.Department != null ? u.Department.Name : null,
+                u.Affiliation != null ? u.Affiliation.Name : null,
+                u.CreatedAt
+            ))
+            .ToListAsync(ct);
+
+    public async Task ApproveRegistrationAsync(Guid userId, CancellationToken ct = default)
+    {
+        User user = await GetPendingUserAsync(userId, ct);
+
+        user.AccountStatus = AccountStatus.Active;
+        user.RejectionReason = null;
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+
+        // A fresh approval must not inherit a lockout from attempts made while it was pending.
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndAt = null;
+
+        unitOfWork.Repository<User>().Update(user);
+        await unitOfWork.CompleteAsync();
+    }
+
+    public async Task RejectRegistrationAsync(
+        Guid userId,
+        string? reason,
+        CancellationToken ct = default
+    )
+    {
+        User user = await GetPendingUserAsync(userId, ct);
+
+        user.AccountStatus = AccountStatus.Rejected;
+        user.RejectionReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        user.UpdatedAt = DateTimeOffset.UtcNow;
+
+        unitOfWork.Repository<User>().Update(user);
+        await unitOfWork.CompleteAsync();
+    }
+
+    /// <summary>
+    /// Only a pending registration can be approved or rejected: re-deciding an active or already
+    /// rejected account would be a silent privilege change, so it is refused instead.
+    /// </summary>
+    private async Task<User> GetPendingUserAsync(Guid userId, CancellationToken ct)
+    {
+        User user =
+            await unitOfWork
+                .Repository<User>()
+                .Query()
+                .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct)
+            ?? throw new NotFoundException("User not found");
+
+        if (user.AccountStatus != AccountStatus.Pending)
+            throw new ConflictException("This registration is not pending any more");
+
+        return user;
+    }
+
     private static UserProfileDto MapToProfile(User user) =>
         new(
             user.Id,

@@ -193,3 +193,71 @@ Contradictions found between the audit and the code:
 - The audit says "no TypeScript"; a commit landed today that adds TS tooling but converts nothing. Both statements are half true: no `.ts` code of substance, but the build is TS-ready.
 - The audit describes React 18; `package.json` has React 19.3.1. The audit's advice about React 18 patterns (e.g. Toolpad compatibility) may not hold.
 - The audit says deps are not installed and no build was run; that is still the case, so B-series findings remain static-review findings. First action in phase 2 is `npm ci && npm run typecheck && npm run lint && npm run build` to turn them into facts.
+
+## 10. Phase 3 landed (21 Dec) and what the backend still owes the frontend
+
+### What phase 3 delivered
+
+Branch `phase3/auth-wiring`. Backend: `GET /api/auth/me`, a development-only OTP sink
+(`Dev:ExposeOtp` + Development, `GET /api/dev/otp?email=`, documented in the README), a public
+`GET /api/affiliations` for the registration form, and the account-approval surface
+(`GET /api/users/pending`, `POST /api/users/{id}/approve`, `POST /api/users/{id}/reject`,
+`users.approve` permission, admin-only). Frontend: in-memory access token, one axios client with a
+single-flight refresh-and-retry, a typed auth service, React Query as the data layer, SignalR in
+place of socket.io, an auth context built on `/me`, and the six auth views in TypeScript. Six
+`.jsx` files fewer under `src/`; 26 remain (14 admin pages, 3 admin components, 6 surgery views,
+NotificationPage, not_found). Lint is unchanged at 39 errors / 17 warnings, all inside those
+deferred files.
+
+### The gap this exposes
+
+Phase 5 says the admin pages and the surgery views are rebuilt "against the .NET API". That is not
+possible today: the .NET API has six controllers (Auth, Users, Departments, Roles, Notifications,
+SurgicalEquipments) and the rest of the frontend still calls paths from the old Node API that have
+no .NET equivalent. This is a scope decision, not a bug: building these surfaces is backend work
+the phase table does not budget for.
+
+What exists today:
+
+| Surface | State |
+| --- | --- |
+| Auth: login, verify, refresh, logout, register, forget/reset, me | done |
+| Users: own profile, update, delete, training progress, role requirements | done |
+| Users: pending registrations, approve, reject | done (phase 3) |
+| Departments: list by affiliation, by id, doctors, create/update/delete | done |
+| Roles: list, by id, children, permissions, create/update/delete, assign permissions | done |
+| Notifications: my list, mark read, read all, create | done |
+| Surgical equipments: list, by id, create/update/delete | done |
+| Affiliations: read-only list for registration | done (phase 3) |
+
+What the frontend needs and the API does not have:
+
+| Needed surface | Used by | Today |
+| --- | --- | --- |
+| Affiliations: create, update, delete, details (with departments and logo) | admin affiliation pages, AddDepartment | missing |
+| Procedure types: list, by id, create, update, delete | procedure-type pages, create surgery, role requirements UI | missing |
+| Surgeries: create (procedure type, department, schedule, team, equipment), list mine, list open slots, details, update, cancel | home, surgeries list, create/edit surgery, surgery details, open slots | missing |
+| Surgery team members: add, remove, approve/reject participation | create/edit surgery, surgery details | missing |
+| Surgery equipments: attach/detach to a surgery, requested vs approved | create/edit surgery | missing |
+| Post-surgery outcome and rating: submit outcome, rate a surgery, ratings for a surgery | post-surgery, RatingSection | missing |
+| Participation requests: request to join, list per surgery, approve/reject, my requests | request pages, requests management | missing |
+| Surgical roles: list, create, update, delete | surgical-role pages, role training requirements | missing |
+| Dashboard aggregates: counts, success rate, complication trend | admin dashboard, DataCountCards, charts | missing |
+| Audit trail: paged list of audit entries | AuditTrailTable | missing (entity exists, no endpoint) |
+| Admin user list: all users, filter by status, change role/department | UsersPage | missing (only own profile and pending) |
+| Notifications: unread count per user, delete | drawer badge, NotificationPage | partly (list exists, count is on the list response) |
+
+Rough shape of the work, if it is taken on: one controller + service + DTOs per row, against the
+entities that already exist in `Core/Entities` (Surgery, SurgeryTeamMember, SurgeryEquipmentAssignment,
+SurgeryOutcome, SurgeryRating, SurgeryParticipationRequest, ProcedureType, SurgicalRole, AuditLog).
+No new tables are needed for any of them; the migration already has the columns. The real cost is
+the read models (details with team and equipment, paged lists with filters) and the authorization
+rules per action, not the schema.
+
+Recommendation: decide the size of this before phase 5 starts, because the admin rebuild and the
+surgery views are the two phases that cannot finish without it. Two honest options: (a) build the
+surfaces the admin pages need (affiliations CRUD, procedure types, surgical roles, admin user list,
+audit trail, dashboard aggregates) as their own phase 4.5, and leave the surgery flow for a later
+phase; or (b) accept that the surgery views stay on the old Node API until that work is done, and
+keep the frontend split. What is not an option is a phase 5 that starts by discovering it has no
+API to talk to.
