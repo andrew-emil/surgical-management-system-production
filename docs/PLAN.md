@@ -164,7 +164,7 @@ Done when: all scripts green in CI (docker compose up + `npx playwright test`), 
 | 2 | TypeScript batches 1-2 (foundation, auth) | typecheck clean for those folders | `npm run typecheck` |
 | 3 | Auth rewiring + axios/React Query layer | login/OTP/refresh/logout work against .NET | Playwright scripts 1-4 |
 | 4 | TS batches 3-5, dead code removal | 0 JS/JSX, lint clean | `npm run typecheck && npm run lint && npm run build` |
-| 5 | UI system + motion | design tokens only, a11y pass | Lighthouse a11y >= 95, screenshot review |
+| 5 | UI system, motion, and rewiring the admin + dashboard screens (section 12) | tokens only, a11y pass, nine screens on `/api/...` | Lighthouse a11y >= 95, screenshot review, browser run per screen |
 | 6 | docker-compose all three | clean-clone one-command stack | compose up from clean clone, Playwright full run |
 | 7 | E2E + CI | all 9 scripts green in CI | GitHub Actions run |
 
@@ -346,3 +346,154 @@ each). Row 4 is the most careful one because of the role-change rules. Row 5 is 
 two pieces and the write path is the real work. Row 7 is a day of LINQ and a decision about what
 "success rate" means per month. If it has to be cut, cut row 7 first and row 6's write path second;
 rows 1-5 are what makes the admin screens usable.
+
+## 12. Phase 5: the UI system, motion, accessibility, and rewiring the screens (proposed)
+
+Status: proposed. No code written. The phase table in section 8 describes this as "UI system + motion,
+design tokens only, a11y pass", which understates it: phase 5 is also the phase that points the admin
+and dashboard screens at the seven surfaces phase 4.5 built, because they are the screens that read
+them. That row is updated to say so.
+
+What exists today, measured rather than assumed:
+
+- `src/theme/tokens.ts` already holds a clinical palette (16 named colours, light and dark), a shape
+  block, and the MUI theme built from them.
+- 57 hardcoded hex values remain, in five files: `components/OTPInput.tsx` (16),
+  `components/StarRating.tsx` (2), `components/auth/RequirementProgress.tsx` (2),
+  `components/Drawer.tsx` (1), `views/NotificationPage.tsx` (1). The other 34 are in the token file
+  itself, which is where they belong.
+- `motion` is a dependency and `components/ui/MotionPrimitives.tsx` already has `PageTransition` and
+  `StaggerList`; `ThemeWrapper` wraps the app in `MotionConfig reducedMotion="user"` and `main.css`
+  neutralises animation under `prefers-reduced-motion`.
+- The admin chrome still comes from `@toolpad/core`, which duplicates the router.
+- Nine admin and dashboard screens call legacy Node paths, four of them for surfaces that did not
+  exist until phase 4.5.
+
+### What is in scope and in what order
+
+| # | Piece | Why it sits here |
+| --- | --- | --- |
+| 1 | Design-token pass | Everything after it uses the tokens; doing it last would mean restyling twice. |
+| 2 | Layout primitives and admin chrome | The shell and the table/header primitives are what the screens in piece 4 are rebuilt on, so they come before the rewiring. |
+| 3 | Motion pass | Needs the final components to animate; animating screens that are about to be rebuilt is wasted work. |
+| 4 | Accessibility pass | Runs once the structure is final, because most of the fixes are labels, landmarks, focus order and contrast. |
+| 5 | Rewiring the nine screens to the new endpoints | Independent of 1-4 in principle, but cheaper after them: the screens are touched once. |
+| 6 | Evidence: screenshots and Lighthouse | The gate for 1-5. Nothing is called done before it. |
+
+### Per piece: what gets built, done-when, verification
+
+**1. Design tokens.** Extend `src/theme/tokens.ts` from a colour palette into the full set the rest of
+the phase needs: colour (already there), spacing scale, radius scale, elevation, type scale, and motion
+durations/easings as tokens rather than literals inside components. Replace the 57 hardcoded hex values
+with `theme.palette.*` or the token exports; the five files above are the whole list. Dark mode keeps
+working from the same tokens, no per-component branching. Done when: `grep -rE "#[0-9a-fA-F]{6}" src`
+returns only `theme/tokens.ts`, both themes render the same screens without a hardcoded colour, and no
+component holds a pixel width that breaks below 380px. Verified by before/after screenshots of the six
+primary flows in both themes: login, OTP, dashboard, surgeries list, create surgery, admin users.
+
+**2. Layout primitives and admin chrome.** `AppShell`, `PageHeader`, and `DataTable` (loading, empty,
+error, and pagination states in one component) built on MUI directly, and the Toolpad shell removed so
+the admin area uses the same router and chrome as the rest of the app. Done when: every admin route
+renders inside `AppShell`, the Toolpad dependency is gone from `package.json`, and `DataTable` is used
+by the five list screens (users, affiliations, roles, procedure types, surgical roles). Verified by
+screenshot review of every admin route and by the build.
+
+**3. Motion.** A named set, not a free hand:
+
+| Where | What | Timing |
+| --- | --- | --- |
+| Route change | `PageTransition`: fade plus 8px rise | 220ms, ease-out-expo (as it is today) |
+| Drawer open/close | spring on x, no bounce past the edge | stiffness 300, damping 30, at most 250ms |
+| Dialog open/close | fade plus 4px scale | 150ms in, 120ms out |
+| Lists that load (surgeries, users, roles) | `StaggerList`, 40ms per item, capped at 8 items | 40ms stagger, 220ms per item |
+| Data table rows | fade only, no per-row stagger | 120ms |
+| Dashboard counters | count-up on first data, one pass, no re-run on re-render | 600ms |
+| Feedback (snackbar, inline alert, field error) | fade, no movement | 150ms |
+| Skeletons | single pulse, no shimmer sweep | 1.2s loop |
+
+Rules: nothing that delays an action or blocks input; no animation on a route that is already rendering
+data; no layout shift caused by motion. Reduced motion: `MotionConfig reducedMotion="user"` stays at the
+root and every primitive must degrade to an instant change, which is checked by running the six flows
+with the OS setting on, not by reading the code. Done when: the table above is the only motion in the
+app, and each row is visible in a screen recording of the six flows with reduced motion both off and on.
+Verified by that recording plus the screenshots.
+
+**4. Accessibility.** The bar is Lighthouse accessibility >= 95 on each of: `/login`, `/otp`,
+`/admin/dashboard`, `/surgeries`, `/create_surgery`, `/admin/users`, `/procedure-types`, `/admin/audit`,
+in both themes. Work: one `h1` per page and landmarks (`main`, `nav`), every icon button labelled, every
+field with a programmatic label and its error tied through `aria-describedby`, focus visible on all
+interactive elements with a token colour that passes contrast, table headers marked as headers, the OTP
+input as one labelled group, and text contrast at 4.5:1 in both modes. Keyboard: login -> OTP ->
+dashboard, create surgery, and the admin role change must each be completable without a mouse. Done
+when: the eight Lighthouse runs are >= 95 and the three keyboard flows pass by hand. Verified by the
+Lighthouse scores recorded in the commit and by the manual keyboard pass.
+
+**5. Rewiring.** The nine screens in the first part of the table move to the endpoint in the right
+column. Nothing else about them changes in this piece; where a screen needs a field the endpoint does
+not return, that is a backend change and out of scope (see below). The rows after them were checked and
+do not move, and are listed so the next reader does not have to check again.
+
+| Screen | Route | Calls today | Moves to |
+| --- | --- | --- | --- |
+| `UsersPage` | `/admin/users` | `GET /admin/users?page=`, `GET /roles/get-children/{id}`, `PATCH /admin/promote/{id}`, `PATCH /admin/delegate/{id}/{roleId}` | `GET /api/users/list?page=&pageSize=&status=`, `GET /api/roles/{id}/children`, `PATCH /api/users/{id}/role` |
+| `AuditTrailTable` | `/admin/audit` | `GET /admin/audit?…` | `GET /api/audit?action=&from=&to=&page=` |
+| `DataCountCards` | `/admin/dashboard` | `GET /admin/dashboard/data-count` | `GET /api/dashboard/counts` |
+| `SuccesRateChart` | `/admin/dashboard` | `GET /admin/dashboard/success-rates` | `GET /api/dashboard/success-rates` |
+| `ComplicationsChart` | `/admin/dashboard` | `GET /admin/dashboard/complication-trends` | `GET /api/dashboard/complication-trends` |
+| `AffiliationPage` | `/admin/affiliations` | `GET affiliation`, `DELETE affiliation/{id}` | `GET /api/affiliations`, `DELETE /api/affiliations/{id}` |
+| `AffiliationDetails` | `/admin/affiliation-details` | `GET affiliation/{id}`, `GET /admin/add-department?id=`, `GET /admin/edit-department`, `DELETE /departments/{id}` | `GET /api/affiliations/{id}` (departments included), `DELETE /api/departments/{id}` (already live) |
+| `CreateAffiliation` | `/admin/create-affiliation` | `POST /affiliation` | `POST /api/affiliations` |
+| `EditAffiliation` | `/admin/affiliations/edit` | `GET affiliation/{id}`, `PATCH affiliation/{id}` | `GET /api/affiliations/{id}`, `PUT /api/affiliations/{id}` |
+| `MyAccount` | `/account` | `GET /api/users` for the profile | stays: `GET /api/auth/me` has no phone, department or affiliation, which this screen shows (see below) |
+| `AddRole`, `EditRole` | `/admin/roles/add-role`, `/admin/roles/edit` | `GET /roles`, `GET /roles/permissions`, `GET /procedure-types` | unchanged for roles (already live), the procedure-type list now answers |
+| `PendingUsers` | `/admin/pending-users` | `GET /users/pending`, approve, reject | unchanged, already live since phase 3 |
+
+Checked and not on the list because they already call live endpoints: `AddDepartments`,
+`EditDepartment`, `RolesPage`, `AddProcedureType`, `EditProcedureType`, `SurgicalRoles` pages.
+
+Done when: each screen loads its data, performs its action, and its network log shows only `/api/...`
+paths, against a running API. Verified in the browser screen by screen, with the request path for the
+main action recorded in the commit.
+
+**6. Evidence.** Screenshots under `docs/screens/phase5/`, one pair per screen per theme (before and
+after for the token pass, after only for the rewiring), and the Lighthouse JSON for the eight pages.
+They live in the repo so the review outlives the session. Verified by opening them, which is the point.
+
+### What this phase does not take on, and why
+
+- **The surgery, request and equipment flows.** `/surgery`, `/surgery-equipments`, `/auth-requests`
+  and `/notification` stay on the legacy Node API with the error states they have now. Their endpoints
+  are phase 4.6, and rewiring a screen to an endpoint that does not exist would only move the error.
+- **The report download.** `/admin/export` has no .NET counterpart, so `ReportPanel` keeps its current
+  behaviour and stays visible rather than being hidden. Building an export is its own decision (what
+  format, what date range, who may export).
+- **Backend changes.** If a rewired screen needs a field the new endpoint does not return, that is
+  reported, not added here. Three known candidates: a teams-performance read model behind
+  `AffiliationDetails`, a per-row department list on the affiliation list screen, and widening
+  `GET /api/auth/me` with phone, department and affiliation so the account screen can leave
+  `GET /api/users` behind (the cleanup the row-4 note in section 11 describes).
+- **A visual redesign.** Tokens and hierarchy, not a new look. No new imagery, no rebranding, no icon set
+  change.
+- **Dark mode as a feature.** It exists and must keep working; it is not being designed again.
+- **The nine E2E scripts and CI.** Phase 7. This phase verifies in the browser by hand and leaves the
+  suite alone.
+- **i18n.** The product UI stays English. Andrew's Arabic is how he talks to Instinct, not a product
+  requirement anyone has stated.
+- **Mobile-native.** Responsive down to 380px is the bar; there is no app.
+
+### Verification model for this phase
+
+Two kinds of evidence, because the work is two kinds. Design, motion and accessibility are verified by
+looking: screenshots per screen per theme, a screen recording of the six flows with reduced motion off
+and on, and the eight Lighthouse accessibility scores. Rewiring is verified by using it: a running API,
+each screen opened in the browser, the main action performed, and the network log showing the new path.
+Neither replaces the other, and neither is a Playwright suite; that arrives in phase 7.
+
+### Rough size
+
+Tokens and the hardcoded-colour sweep: a day. Layout primitives and removing the Toolpad shell: a day,
+mostly because every admin route has to be re-checked inside the new chrome. Motion: half a day.
+Accessibility to the >= 95 bar: a day, and the honest risk in this phase is that it takes two.
+Rewiring nine screens: two days, with `UsersPage` and `AffiliationDetails` the slow ones. Evidence
+and screenshots: half a day. About six days, and the phase is green only when all six pieces are,
+because a rewired screen that fails the accessibility bar is not finished.
