@@ -1,6 +1,10 @@
 using System.Net;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+
+using SurgeryManagementSystem.Api.Security;
 using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Shared.ApiResponses;
 using SurgeryManagementSystem.Shared.DTOs.Auth;
@@ -10,14 +14,18 @@ namespace SurgeryManagementSystem.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(IAuthService authService) : ControllerBase
+[EnableRateLimiting(Program.AuthRateLimitPolicy)]
+public class AuthController(IAuthService authService, AuthCookieSettings cookieSettings)
+    : ControllerBase
 {
     private const string RefreshCookie = "refreshToken";
     private const string CookiePath = "/api/auth";
 
     private IPAddress ClientIp => HttpContext.Connection.RemoteIpAddress ?? IPAddress.None;
 
-    [HttpPost("login"), AllowAnonymous]
+    [HttpPost("login")]
+    [AllowAnonymous]
+    [EnableRateLimiting(Program.StrictAuthRateLimitPolicy)]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
         await authService.LoginAsync(dto.Email, dto.Password);
@@ -28,7 +36,8 @@ public class AuthController(IAuthService authService) : ControllerBase
     public async Task<IActionResult> Register([FromBody] UserRegistrationDto userDto)
     {
         string userId = await authService.RegisterAsync(userDto);
-        return Created(userId, userDto);
+        // Only the new id goes back: the request body carries the plaintext password.
+        return Created(userId, new { id = userId });
     }
 
     [HttpPost("reset-password"), AllowAnonymous]
@@ -45,7 +54,9 @@ public class AuthController(IAuthService authService) : ControllerBase
         return Ok();
     }
 
-    [HttpPost("verify"), AllowAnonymous]
+    [HttpPost("verify")]
+    [AllowAnonymous]
+    [EnableRateLimiting(Program.StrictAuthRateLimitPolicy)]
     public async Task<IActionResult> VerifyOtpCode([FromBody] VerifyOtpRequestDto dto)
     {
         VerifyEmailResponseDto response = await authService.VerifyOtpAsync(
@@ -117,12 +128,13 @@ public class AuthController(IAuthService authService) : ControllerBase
     private void DeleteRefreshCookie() =>
         Response.Cookies.Delete(RefreshCookie, BuildOptions(null));
 
-    private static CookieOptions BuildOptions(DateTimeOffset? expires) =>
+    private CookieOptions BuildOptions(DateTimeOffset? expires) =>
         new()
         {
             HttpOnly = true,
-            Secure = true,
-            SameSite = SameSiteMode.None, // Strict if front end and API share a site
+            Secure = cookieSettings.Secure,
+            SameSite = cookieSettings.SameSiteMode,
+            Domain = cookieSettings.Domain,
             Path = CookiePath, // must match between Append and Delete
             Expires = expires,
         };

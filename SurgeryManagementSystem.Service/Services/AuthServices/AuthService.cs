@@ -26,6 +26,13 @@ public class AuthService(
     private const int PasswordResetExpirationMinutes = 15;
     private readonly IRepository<User> _userRepo = unitOfWork.Repository<User>();
 
+    // A real BCrypt hash of a throwaway value. Failed logins for unknown emails verify against
+    // this so they cost the same time as a wrong password for a real account.
+    private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(
+        "invalid-login-placeholder",
+        12
+    );
+
     public async Task ForgetPasswordAsync(string email, IPAddress ipAddress)
     {
         var user = await _userRepo.FindFirstAsync(u => u.Email == email);
@@ -65,7 +72,18 @@ public class AuthService(
 
     public async Task<User> LoginAsync(string email, string password)
     {
-        User user = await ValidateUserAccountByEmail(email);
+        User? user = await _userRepo.FindFirstAsync(u => u.Email == email);
+
+        // Unknown, deleted and inactive accounts all answer exactly like a wrong password, so
+        // the endpoint cannot be used to find out which emails are registered.
+        if (user is null || user.IsDeleted || user.AccountStatus != AccountStatus.Active)
+        {
+            passwordService.Verify(password, DummyPasswordHash);
+            throw new UnauthorizedException("Invalid credentials");
+        }
+
+        if (user.LockoutEndAt is not null && user.LockoutEndAt > DateTimeOffset.UtcNow)
+            throw new UnauthorizedException("Account is locked, try again later");
 
         if (!passwordService.Verify(password, user.PasswordHash))
         {
@@ -279,13 +297,29 @@ public class AuthService(
 
     public async Task<string> ResetPasswordAsync(UserResetPasswordDto userResetPasswordDto)
     {
-        var extUser = await ValidateUserAccountByEmail(userResetPasswordDto.Email);
-        var userSecurityToken = await GetLatestActiveSecurityTokenAsync(
-            extUser.Id,
-            SecurityTokenPurpose.PasswordReset
-        );
-        if (userSecurityToken.TokenHash != CryptoHelper.Sha256(userResetPasswordDto.Token))
-            throw new UnauthorizedException("Invalid security token");
+        User extUser;
+        UserSecurityToken userSecurityToken;
+        try
+        {
+            extUser = await ValidateUserAccountByEmail(userResetPasswordDto.Email);
+            userSecurityToken = await GetLatestActiveSecurityTokenAsync(
+                extUser.Id,
+                SecurityTokenPurpose.PasswordReset
+            );
+        }
+        catch (Exception ex) when (ex is NotFoundException or UnauthorizedException)
+        {
+            // Unknown email, inactive account and expired token answer the same way.
+            throw new UnauthorizedException("Invalid or expired reset token");
+        }
+
+        if (
+            !CryptoHelper.FixedTimeEquals(
+                userSecurityToken.TokenHash,
+                CryptoHelper.Sha256(userResetPasswordDto.Token)
+            )
+        )
+            throw new UnauthorizedException("Invalid or expired reset token");
 
         var utcNow = DateTimeOffset.UtcNow;
         var hashedPassword = passwordService.Hash(userResetPasswordDto.NewPassword);
@@ -315,13 +349,23 @@ public class AuthService(
         string? userAgent
     )
     {
-        var user = await ValidateUserAccountByEmail(email);
-        var userSecurityToken = await GetLatestActiveSecurityTokenAsync(
-            user.Id,
-            SecurityTokenPurpose.TwoFactorOtp
-        );
+        User user;
+        UserSecurityToken userSecurityToken;
+        try
+        {
+            user = await ValidateUserAccountByEmail(email);
+            userSecurityToken = await GetLatestActiveSecurityTokenAsync(
+                user.Id,
+                SecurityTokenPurpose.TwoFactorOtp
+            );
+        }
+        catch (Exception ex) when (ex is NotFoundException or UnauthorizedException)
+        {
+            // Unknown email, inactive account and expired code answer the same way.
+            throw new UnauthorizedException("Invalid or expired verification code");
+        }
 
-        if (userSecurityToken.TokenHash != CryptoHelper.Sha256(otp))
+        if (!CryptoHelper.FixedTimeEquals(userSecurityToken.TokenHash, CryptoHelper.Sha256(otp)))
         {
             userSecurityToken.AttemptCount++;
             await unitOfWork.CompleteAsync();
