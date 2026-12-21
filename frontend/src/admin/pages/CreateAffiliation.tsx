@@ -43,20 +43,20 @@ const CreateAffiliation = () => {
 		setError(null);
 		setMessage(null);
 
+		// CreateAffiliationDto: name, institutionType, address, city and country are all required;
+		// countryCode and logoUrl are optional. The old payload used snake_case and posted to the
+		// singular /affiliation, which does not exist.
 		const payload = {
 			name: nameRef.current?.value ?? "",
-			country: countryRef.current?.value ?? "",
-			city: cityRef.current?.value ?? "",
+			institutionType: selectedType,
 			address: addressRef.current?.value ?? "",
-			institution_type: selectedType,
+			city: cityRef.current?.value ?? "",
+			country: countryRef.current?.value ?? "",
 		};
 
 		try {
-			const { data } = await axiosClient.post<{ message?: string }>(
-				"/affiliation",
-				payload
-			);
-			setMessage(data.message ?? "Affiliation created");
+			const { data } = await axiosClient.post<{ name?: string }>("/affiliations", payload);
+			setMessage(`Saved. ${data?.name ?? payload.name} was created.`);
 		} catch (caught) {
 			setError(getApiMessage(caught, "The affiliation could not be created."));
 		} finally {

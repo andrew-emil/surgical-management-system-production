@@ -758,6 +758,9 @@ behind a confirm dialog, with the outcome in the snackbar.
 Verified: 3 rows - Ain Shams University Specialized Hospital (Cairo), Alexandria Main University
 Hospital (Alexandria), Cairo University Hospitals (Kasr Al-Ainy) - and exactly one call in the
 network log, `GET /api/affiliations` 200 (`docs/screens/phase5/rewire/affiliations-rewired.png`).
-Delete is wired to the live route but was not exercised against the seeded data; a destructive
-round-trip needs a throwaway row created for it, which is the next thing to do on this screen rather
-than something this pass claims.
+The delete round-trip is proven without touching seed data: `CreateAffiliation` now posts to
+`POST /api/affiliations` with the live `CreateAffiliationDto` (name, institutionType, address, city,
+country), a throwaway affiliation was created through that screen (201), it appeared in the list, it
+was deleted through the list's confirm dialog (`DELETE /api/affiliations/5`, 204), the row left the
+table, the snackbar said so, `GET /api/affiliations/5` now answers 404, and the list is back to the
+three seeded rows.
