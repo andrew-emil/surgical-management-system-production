@@ -1,12 +1,11 @@
 import { Stack } from "@mui/material";
 import { Star, StarBorder } from "@mui/icons-material";
-import PropTypes from "prop-types";
 
-const StarRating = ({ rating }) => {
+const StarRating = ({ rating }: { rating?: number | null }) => {
 	return (
 		<Stack direction="row">
 			{[...Array(5)].map((_, index) =>
-				index < rating ? (
+				index < (rating ?? 0) ? (
 					<Star key={index} sx={{ color: "#ffc107" }} />
 				) : (
 					<StarBorder key={index} sx={{ color: "#e0e0e0" }} />
@@ -16,8 +15,5 @@ const StarRating = ({ rating }) => {
 	);
 };
 
-StarRating.propTypes = {
-	rating: PropTypes.number.isRequired,
-};
 
 export default StarRating;

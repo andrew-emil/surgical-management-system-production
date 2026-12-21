@@ -1,7 +1,16 @@
-/* eslint-disable react/prop-types */
 import { Box, Typography } from "@mui/material";
 
-const Notification = ({ notification }) => {
+interface NotificationProps {
+	notification: {
+		message?: string;
+		datetime?: string;
+		read?: boolean;
+		type?: string;
+		[key: string]: unknown;
+	};
+}
+
+const Notification = ({ notification }: NotificationProps) => {
 	return (
 		<Box
 			sx={{
@@ -17,7 +26,7 @@ const Notification = ({ notification }) => {
 					},
 				},
 			}}>
-			{notification.message.split("\n").map((line, index) => (
+			{(notification.message ?? "").split("\n").map((line: string, index: number) => (
 				<Typography
 					key={index}
 					variant="body1"

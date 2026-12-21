@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { extendTheme, styled } from "@mui/material/styles";
+import { extendTheme } from "@mui/material/styles";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import PeopleIcon from "@mui/icons-material/People";
 import { AppProvider } from "@toolpad/core/AppProvider";
@@ -88,26 +88,20 @@ const demoTheme = extendTheme({
 	},
 });
 
-function useDemoRouter(initialPath) {
+function useDemoRouter(initialPath: string) {
 	const [pathname, setPathname] = useState(initialPath);
 
 	const router = useMemo(() => {
 		return {
 			pathname,
 			searchParams: new URLSearchParams(),
-			navigate: (path) => setPathname(String(path)),
+			navigate: (path: string | URL) => setPathname(String(path)),
 		};
 	}, [pathname]);
 
 	return router;
 }
 
-const Skeleton = styled("div")(({ theme, height }) => ({
-	backgroundColor: theme.palette.action.hover,
-	borderRadius: theme.shape.borderRadius,
-	height,
-	content: '" "',
-}));
 function DemoPageContent({
 	pathname,
 	navigate,
@@ -115,6 +109,13 @@ function DemoPageContent({
 	setSelectedAffiliationId,
 	selectedRoleId,
 	setSelectedRoleId,
+}: {
+	pathname: string;
+	navigate: (path: string | URL) => void;
+	selectedAffiliationId: string | null;
+	setSelectedAffiliationId: (id: string | null) => void;
+	selectedRoleId: string | null;
+	setSelectedRoleId: (id: string | null) => void;
 }) {
 	let content = null;
 
@@ -169,10 +170,12 @@ function DemoPageContent({
 		</Box>
 	);
 }
-export default function Dashboard(props) {
+export default function Dashboard(props: {
+	window?: () => Window;
+}) {
 	const { window } = props;
-	const [selectedAffiliationId, setSelectedAffiliationId] = useState(null);
-	const [selectedRoleId, setSelectedRoleId] = useState(null);
+	const [selectedAffiliationId, setSelectedAffiliationId] = useState<string | null>(null);
+	const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
 
 	const router = useDemoRouter("/dashboard");
 
@@ -181,7 +184,7 @@ export default function Dashboard(props) {
 
 	return (
 		<AppProvider
-			navigation={NAVIGATION}
+			navigation={NAVIGATION as never}
 			router={router}
 			theme={demoTheme}
 			window={demoWindow}

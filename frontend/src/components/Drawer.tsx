@@ -1,5 +1,5 @@
 import * as React from "react";
-import { styled, useTheme, alpha } from "@mui/material/styles";
+import { styled, useTheme, alpha, type Theme } from "@mui/material/styles";
 import Box from "@mui/material/Box";
 import MuiDrawer from "@mui/material/Drawer";
 import MuiAppBar from "@mui/material/AppBar";
@@ -24,6 +24,23 @@ import SearchIcon from "@mui/icons-material/Search";
 import AccountCircle from "@mui/icons-material/AccountCircle";
 import MoreIcon from "@mui/icons-material/MoreVert";
 import { useStateContext } from "../context/contextprovider";
+
+/** The user shape this header reads. Replaced by the typed /api/auth/me user in phase 3. */
+interface DrawerUser {
+	id?: string;
+	name?: string;
+	email?: string;
+	picture?: { data: ArrayBuffer };
+	role?: { name?: string };
+	permissions?: string[];
+}
+
+interface SurgeryOption {
+	id?: string;
+	name?: string;
+	icdCode?: string | null;
+	cptCode?: string | null;
+}
 import DarkModeButton from "./darkmodeButton";
 import { useNavigate } from "react-router-dom";
 import { Autocomplete, Link, TextField, Avatar } from "@mui/material";
@@ -32,7 +49,7 @@ import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
 import VaccinesIcon from "@mui/icons-material/Vaccines";
 import axiosClient from "../axiosClient";
 import { convertImage } from "./../utils/convertImage";
-import { useNotifications } from "./../hooks/useNotifications ";
+import { useNotifications} from "../hooks/useNotifications";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
 import Notification from "./Notification";
 import { Typography } from "@mui/material";
@@ -41,11 +58,10 @@ import AssignmentIndTwoTone from "@mui/icons-material/AssignmentIndTwoTone";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import CallToActionIcon from "@mui/icons-material/CallToAction";
 import ThreePIcon from "@mui/icons-material/ThreeP";
-import { authorizedUser } from "../utils/authorizeUser";
 
 const drawerWidth = 240;
 
-const openedMixin = (theme) => ({
+const openedMixin = (theme: Theme) => ({
 	width: drawerWidth,
 	transition: theme.transitions.create("width", {
 		easing: theme.transitions.easing.sharp,
@@ -54,7 +70,7 @@ const openedMixin = (theme) => ({
 	overflowX: "hidden",
 });
 
-const closedMixin = (theme) => ({
+const closedMixin = (theme: Theme) => ({
 	transition: theme.transitions.create("width", {
 		easing: theme.transitions.easing.sharp,
 		duration: theme.transitions.duration.leavingScreen,
@@ -85,7 +101,7 @@ const AppBar = styled(MuiAppBar, {
 	}),
 	variants: [
 		{
-			props: ({ open }) => open,
+			props: ({ open }: { open: boolean }) => open,
 			style: {
 				marginLeft: drawerWidth,
 				width: `calc(100% - ${drawerWidth}px)`,
@@ -107,7 +123,7 @@ const Drawer = styled(MuiDrawer, {
 	boxSizing: "border-box",
 	variants: [
 		{
-			props: ({ open }) => open,
+			props: ({ open }: { open: boolean }) => open,
 			style: {
 				...openedMixin(theme),
 				"& .MuiDrawer-paper": openedMixin(theme),
@@ -149,7 +165,20 @@ const SearchIconWrapper = styled("div")(({ theme }) => ({
 	justifyContent: "center",
 }));
 
-const StyledInputBase = styled(Autocomplete)(({ theme }) => ({
+// MUI's styled() drops the generic parameter of Autocomplete, so the option type is restated here.
+const AutocompleteField = Autocomplete as unknown as React.ComponentType<
+	Record<string, unknown> & {
+		options: SurgeryOption[];
+		filterOptions?: (
+			options: SurgeryOption[],
+			state: { inputValue: string }
+		) => SurgeryOption[];
+		getOptionLabel?: (option: SurgeryOption) => string;
+		onChange?: (event: React.SyntheticEvent, value: SurgeryOption | null) => void;
+	}
+>;
+
+const StyledInputBase = styled(AutocompleteField)(({ theme }) => ({
 	width: "100%",
 	maxWidth: "500rem",
 	marginLeft: theme.spacing(4),
@@ -189,13 +218,14 @@ export default function MiniDrawer() {
 		setOpen(false);
 	};
 
-	const [anchorEl, setAnchorEl] = React.useState(null);
-	const [mobileMoreAnchorEl, setMobileMoreAnchorEl] = React.useState(null);
+	const [anchorEl, setAnchorEl] = React.useState<HTMLElement | null>(null);
+	const [mobileMoreAnchorEl, setMobileMoreAnchorEl] =
+		React.useState<HTMLElement | null>(null);
 
 	const isMenuOpen = Boolean(anchorEl);
 	const isMobileMenuOpen = Boolean(mobileMoreAnchorEl);
 
-	const handleProfileMenuOpen = (event) => {
+	const handleProfileMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setAnchorEl(event.currentTarget);
 	};
 
@@ -211,21 +241,22 @@ export default function MiniDrawer() {
 		navigate("/account");
 	};
 
-	const handleMobileMenuOpen = (event) => {
+	const handleMobileMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setMobileMoreAnchorEl(event.currentTarget);
 	};
 	const { setUser, setToken } = useStateContext();
-	const handlelogout = (ev) => {
+	const handlelogout = (ev: React.MouseEvent<HTMLElement>) => {
 		ev.preventDefault();
 		setUser(null);
 		setToken(null);
 	};
 
-	const [userData, setUserData] = React.useState(null);
+	const [userData, setUserData] = React.useState<DrawerUser | null>(null);
 	const { socket, user } = useStateContext();
 	const { notifications, unreadCount, setNotifications, setUnreadCount } =
 		useNotifications();
-	const [notificationAnchorEl, setNotificationAnchorEl] = React.useState(null);
+	const [notificationAnchorEl, setNotificationAnchorEl] =
+		React.useState<HTMLElement | null>(null);
 
 	const menuId = "primary-search-account-menu";
 	const renderMenu = (
@@ -275,7 +306,7 @@ export default function MiniDrawer() {
 
 		const loadNotifications = async () => {
 			try {
-				const response = await axiosClient.get(`/notification/${user.id}`, {
+				const response = await axiosClient.get(`/notification/${user?.id}`, {
 					withCredentials: true,
 				});
 				const { data } = response;
@@ -342,7 +373,7 @@ export default function MiniDrawer() {
 		</Menu>
 	);
 
-	const handleNotificationClick = (event) => {
+	const handleNotificationClick = (event: React.MouseEvent<HTMLElement>) => {
 		setNotificationAnchorEl(event.currentTarget);
 	};
 
@@ -350,7 +381,7 @@ export default function MiniDrawer() {
 		setNotificationAnchorEl(null);
 	};
 
-	const checkNotificationtype = (type) => {
+	const checkNotificationtype = (type: string | undefined) => {
 		let navigateString;
 		if (type === "invite" || type === "schedule_update") {
 			navigateString = "/home";
@@ -368,11 +399,11 @@ export default function MiniDrawer() {
 		return navigateString;
 	};
 
-	const markAsRead = async (notificationId, type) => {
+	const markAsRead = async (notificationId: string, type?: string) => {
 		try {
 			await axiosClient.patch(
 				"/notification",
-				{ userId: user.id, notificationId },
+				{ userId: user?.id, notificationId },
 				{ withCredentials: true }
 			);
 
@@ -383,37 +414,39 @@ export default function MiniDrawer() {
 				setUnreadCount((prev) => prev - 1);
 			}
 			const navigatePath = checkNotificationtype(type);
-
-			navigate(navigatePath);
+			if (navigatePath) navigate(navigatePath);
 		} catch (error) {
 			console.error("Error marking notification as read:", error);
 		}
 	};
 
-	const [userSurgeries, setUserSurgeries] = React.useState([]);
+	const [userSurgeries, setUserSurgeries] = React.useState<SurgeryOption[]>([]);
 	React.useEffect(() => {
 		const fetchData = async () => {
 			const response = await axiosClient.get("/surgery", {
 				withCredentials: true,
 			});
 			const { data } = response;
-			setUserSurgeries(data.surgeries);
+			setUserSurgeries((data as { surgeries?: SurgeryOption[] }).surgeries ?? []);
 		};
 		fetchData();
 	}, []);
 
-	const filterOptions = (options, { inputValue }) => {
-		return options.filter((option) => {
+	const filterOptions = (
+		options: SurgeryOption[],
+		{ inputValue }: { inputValue: string }
+	) => {
+		return options.filter((option: SurgeryOption) => {
 			const searchStr = inputValue.toLowerCase();
 			return (
-				option.name.toLowerCase().includes(searchStr) ||
-				option.icdCode?.toLowerCase().includes(searchStr) ||
-				option.cptCode?.toLowerCase().includes(searchStr)
+				(option.name?.toLowerCase().includes(searchStr) ?? false) ||
+				(option.icdCode?.toLowerCase().includes(searchStr) ?? false) ||
+				(option.cptCode?.toLowerCase().includes(searchStr) ?? false)
 			);
 		});
 	};
 
-	const handleButtonClick = (surgeryId) => {
+	const handleButtonClick = (surgeryId: string) => {
 		navigate("/surgeryDetails", {
 			state: {
 				surgeryId,
@@ -421,7 +454,10 @@ export default function MiniDrawer() {
 		});
 	};
 
-	const handleSurgerySelect = (event, value) => {
+	const handleSurgerySelect = (
+		_event: React.SyntheticEvent,
+		value: SurgeryOption | null
+	) => {
 		if (value && value.id) {
 			handleButtonClick(value.id);
 		}
@@ -429,7 +465,7 @@ export default function MiniDrawer() {
 	return (
 		<Box sx={{ display: "flex" }}>
 			<CssBaseline />
-			<AppBar position="fixed" open={open}>
+			<AppBar position="fixed">
 				<Toolbar>
 					<IconButton
 						color="inherit"
@@ -464,9 +500,9 @@ export default function MiniDrawer() {
 							id="custom-search"
 							options={userSurgeries}
 							filterOptions={filterOptions}
-							getOptionLabel={(option) => option.name}
+							getOptionLabel={(option: SurgeryOption) => option.name ?? ""}
 							onChange={handleSurgerySelect}
-							renderInput={(params) => (
+							renderInput={(params: { InputProps: Record<string, unknown>; inputProps: Record<string, unknown>; [key: string]: unknown }) => (
 								<TextField
 									{...params}
 									placeholder="Search…"

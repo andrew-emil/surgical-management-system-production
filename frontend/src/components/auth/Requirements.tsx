@@ -1,7 +1,15 @@
-/* eslint-disable react/prop-types */
 import { Box, Card, CardContent, Typography } from "@mui/material";
 
-const Requirements = ({ requirements }) => {
+interface Requirement {
+	procedureId: number | string;
+	procedureName: string;
+	category?: string;
+	completed: number;
+	required: number;
+	[key: string]: unknown;
+}
+
+const Requirements = ({ requirements }: { requirements: Requirement[] }) => {
 	return (
 		<Box sx={{ width: "100%" }}>
 			{requirements.map((requirement) => (

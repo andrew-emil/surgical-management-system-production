@@ -10,7 +10,7 @@ export default function AdminLayout() {
 	if (!token) {
 		return <Navigate to="/login" />;
 	}
-	if (!user || user.role !== "Admin") {
+	if (!user || user.role?.name !== "Admin") {
 		return <Navigate to="/" />;
 	}
 

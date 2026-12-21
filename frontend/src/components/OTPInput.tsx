@@ -1,22 +1,35 @@
 import * as React from "react";
-import PropTypes from "prop-types";
 import { Box } from "@mui/material";
 import { styled } from "@mui/material/styles";
 
-function OTP({ separator, length, value, onChange }) {
-  const inputRefs = React.useRef(new Array(length).fill(null));
+type OTPUpdater = React.Dispatch<React.SetStateAction<string>>;
 
-  const focusInput = (targetIndex) => {
+interface OTPProps {
+  separator: React.ReactNode;
+  length: number;
+  value: string;
+  onChange: OTPUpdater;
+}
+
+function OTP({ separator, length, value, onChange }: OTPProps) {
+  const inputRefs = React.useRef<Array<HTMLInputElement | null>>(
+    new Array<HTMLInputElement | null>(length).fill(null)
+  );
+
+  const focusInput = (targetIndex: number) => {
     const targetInput = inputRefs.current[targetIndex];
-    targetInput.focus();
+    targetInput?.focus();
   };
 
-  const selectInput = (targetIndex) => {
+  const selectInput = (targetIndex: number) => {
     const targetInput = inputRefs.current[targetIndex];
-    targetInput.select();
+    targetInput?.select();
   };
 
-  const handleKeyDown = (event, currentIndex) => {
+  const handleKeyDown = (
+    event: React.KeyboardEvent<HTMLInputElement>,
+    currentIndex: number
+  ) => {
     switch (event.key) {
       case "ArrowUp":
       case "ArrowDown":
@@ -65,13 +78,16 @@ function OTP({ separator, length, value, onChange }) {
     }
   };
 
-  const handleChange = (event, currentIndex) => {
+  const handleChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+    currentIndex: number
+  ) => {
     const currentValue = event.target.value;
     let indexToEnter = 0;
 
     while (indexToEnter <= currentIndex) {
       if (
-        inputRefs.current[indexToEnter].value &&
+        inputRefs.current[indexToEnter]?.value &&
         indexToEnter < currentIndex
       ) {
         indexToEnter += 1;
@@ -92,11 +108,17 @@ function OTP({ separator, length, value, onChange }) {
     }
   };
 
-  const handleClick = (event, currentIndex) => {
+  const handleClick = (
+    _event: React.MouseEvent<HTMLInputElement>,
+    currentIndex: number
+  ) => {
     selectInput(currentIndex);
   };
 
-  const handlePaste = (event, currentIndex) => {
+  const handlePaste = (
+    event: React.ClipboardEvent<HTMLInputElement>,
+    currentIndex: number
+  ) => {
     event.preventDefault();
     const clipboardData = event.clipboardData;
 
@@ -108,7 +130,7 @@ function OTP({ separator, length, value, onChange }) {
 
       while (indexToEnter <= currentIndex) {
         if (
-          inputRefs.current[indexToEnter].value &&
+          inputRefs.current[indexToEnter]?.value &&
           indexToEnter < currentIndex
         ) {
           indexToEnter += 1;
@@ -150,18 +172,13 @@ function OTP({ separator, length, value, onChange }) {
   );
 }
 
-OTP.propTypes = {
-  length: PropTypes.number.isRequired,
-  onChange: PropTypes.func.isRequired,
-  separator: PropTypes.node,
-  value: PropTypes.string.isRequired,
-};
-
-export default function OTPInput({ otp, setOtp }) {
-  OTPInput.propTypes = {
-    otp: PropTypes.string.isRequired,
-    setOtp: PropTypes.func.isRequired,
-  };
+export default function OTPInput({
+  otp,
+  setOtp,
+}: {
+  otp: string;
+  setOtp: OTPUpdater;
+}) {
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
       <OTP

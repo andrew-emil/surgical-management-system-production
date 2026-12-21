@@ -1,28 +1,27 @@
 import { Alert, AlertTitle } from "@mui/material";
-import PropTypes from "prop-types";
 
-export default function FeedbackForm({ actionData }) {
+import type { ActionData } from "../utils/getFieldError";
+
+export default function FeedbackForm({
+	actionData,
+}: {
+	actionData?: ActionData | null;
+}) {
 	return (
 		<>
 			{actionData && actionData.error && (
 				<Alert severity="error" sx={{ marginBottom: "1rem" }}>
 					<AlertTitle>Error</AlertTitle>
-					{actionData.error}
+					{typeof actionData.error === "string" ? actionData.error : "Something went wrong"}
 				</Alert>
 			)}
 			{actionData && actionData.message && (
 				<Alert severity="success" sx={{ marginBottom: "1rem" }}>
 					<AlertTitle>Success</AlertTitle>
-					{actionData.message}
+					{typeof actionData.message === "string" ? actionData.message : "Done"}
 				</Alert>
 			)}
 		</>
 	);
 }
 
-FeedbackForm.propTypes = {
-	actionData: PropTypes.shape({
-		message: PropTypes.string,
-		error: PropTypes.string,
-	}).isRequired,
-};

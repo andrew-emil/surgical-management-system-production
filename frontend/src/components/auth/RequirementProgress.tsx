@@ -1,7 +1,6 @@
 import { LinearProgress, Box, Typography } from "@mui/material";
 
-// eslint-disable-next-line react/prop-types
-const RequirementProgress = ({ percentage }) => {
+const RequirementProgress = ({ percentage }: { percentage: number }) => {
 	return (
 		<Box sx={{ width: "100%", position: "relative", my: 3 }}>
 			<LinearProgress

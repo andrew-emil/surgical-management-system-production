@@ -8,7 +8,7 @@ import {
 	markNotificationAsRead,
 } from "../services/apiNotification";
 import Notification from "./../components/Notification";
-import { useNotifications } from "./../hooks/useNotifications ";
+import { useNotifications} from "./../hooks/useNotifications";
 import { checkNotificationType } from "./../utils/checkNotificationType";
 
 const NotificationPage = () => {

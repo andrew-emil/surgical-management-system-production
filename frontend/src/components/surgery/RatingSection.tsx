@@ -16,6 +16,7 @@ import {
 	ListItemText,
 } from "@mui/material";
 import { convertImage } from "./../../utils/convertImage";
+import { getApiMessage } from "../../types/errors";
 import { decodeJWTToken } from "./../../utils/decodeToken";
 import { FormTextField, FormButton } from "../StyledComponents";
 import { Star, Person } from "@mui/icons-material";
@@ -23,16 +24,40 @@ import axiosClient from "../../axiosClient";
 
 //TODO: add the api requests to the services
 //TODO: add action
+interface RatingReview {
+	id: string;
+	stars: number;
+	comment?: string;
+	user?: { id?: string; name?: string; picture?: { data: ArrayBuffer } };
+	[key: string]: unknown;
+}
+
+/** The legacy surgery payload this section was built against. Rewired to the .NET DTOs in phase 3. */
+interface SurgeryRatingsData {
+	metadata?: { id?: string; leadSurgeonId?: string };
+	team?: Array<{ id?: string }>;
+	ratings?: {
+		average?: number | null;
+		count?: number;
+		breakdown?: RatingReview[];
+	};
+	[key: string]: unknown;
+}
+
 export default function RatingsSection({
 	surgeryData,
 	token,
 	updateRatingsState,
+}: {
+	surgeryData: SurgeryRatingsData;
+	token: string | null;
+	updateRatingsState: (ratings: RatingReview[]) => void;
 }) {
 	const [newRatingStars, setNewRatingStars] = useState(0);
 	const [newRatingComment, setNewRatingComment] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [formError, setFormError] = useState(null);
-	const [editingRatingId, setEditingRatingId] = useState(null);
+	const [formError, setFormError] = useState<string | null>(null);
+	const [editingRatingId, setEditingRatingId] = useState<string | null>(null);
 	const [editingRatingStars, setEditingRatingStars] = useState(0);
 	const [editingRatingComment, setEditingRatingComment] = useState("");
 
@@ -41,18 +66,18 @@ export default function RatingsSection({
 		const { id } = await decodeJWTToken(token);
 
 		return (
-			surgeryData.team.some((member) => member.id === id) ||
-			id === surgeryData.metadata.leadSurgeonId
+			surgeryData.team?.some((member) => member.id === id) ||
+			id === surgeryData.metadata?.leadSurgeonId
 		);
 	}
 
-	const handleRatingSubmit = async (e) => {
+	const handleRatingSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		setIsSubmitting(true);
 		setFormError(null);
 		try {
 			const payload = {
-				surgeryId: surgeryData.metadata.id,
+				surgeryId: surgeryData.metadata?.id,
 				stars: newRatingStars,
 				comment: newRatingComment.trim(),
 			};
@@ -64,27 +89,27 @@ export default function RatingsSection({
 				}
 			);
 			const newRating = responseData.data;
-			updateRatingsState([...surgeryData.ratings.breakdown, newRating]);
+			updateRatingsState([...(surgeryData.ratings?.breakdown ?? []), newRating as RatingReview]);
 			setNewRatingStars(0);
 			setNewRatingComment("");
 		} catch (error) {
-			setFormError(error.response?.data?.message || "Failed to submit rating");
+			setFormError(getApiMessage(error, "Failed to submit rating"));
 		} finally {
 			setIsSubmitting(false);
 		}
 	};
 
-	const handleEditRating = (review) => {
+	const handleEditRating = (review: RatingReview) => {
 		setEditingRatingId(review.id);
 		setEditingRatingStars(review.stars);
-		setEditingRatingComment(review.comment);
+		setEditingRatingComment(review.comment ?? "");
 	};
 
 	const cancelEditing = () => {
 		setEditingRatingId(null);
 	};
 
-	const handleUpdateRating = async (e, ratingId) => {
+	const handleUpdateRating = async (e: React.FormEvent, ratingId: string) => {
 		e.preventDefault();
 		try {
 			const { data: responseData } = await axiosClient.patch(
@@ -96,7 +121,7 @@ export default function RatingsSection({
 				{ withCredentials: true }
 			);
 			const updatedRating = responseData.data;
-			const updatedBreakdown = surgeryData.ratings.breakdown.map((r) =>
+			const updatedBreakdown = (surgeryData.ratings?.breakdown ?? []).map((r: RatingReview) =>
 				r.id === ratingId ? updatedRating : r
 			);
 			updateRatingsState(updatedBreakdown);
@@ -106,13 +131,13 @@ export default function RatingsSection({
 		}
 	};
 
-	const handleDeleteRating = async (ratingId) => {
+	const handleDeleteRating = async (ratingId?: string) => {
 		try {
-			await axiosClient.delete(`/rating/${ratingId}`, {
+			await axiosClient.delete(`/rating/${ratingId ?? ""}`, {
 				withCredentials: true,
 			});
-			const updatedBreakdown = surgeryData.ratings.breakdown.filter(
-				(r) => r.id !== ratingId
+			const updatedBreakdown = (surgeryData.ratings?.breakdown ?? []).filter(
+				(r: RatingReview) => r.id !== ratingId
 			);
 			updateRatingsState(updatedBreakdown);
 		} catch (error) {
@@ -120,9 +145,12 @@ export default function RatingsSection({
 		}
 	};
 
-	const renderRatingReview = (review, index) => {
+	const renderRatingReview = (review: RatingReview, index: number) => {
 		const isEditing = editingRatingId === review.id;
-		const isUserReview = token && review.user && review.user.id === token.id;
+		// TODO(phase 3): token becomes the typed user from /api/auth/me. Until then this compares
+		// against a JWT string, which is why a user cannot edit their own review (audit S/B item).
+		const tokenUserId = (token as unknown as { id?: string } | null)?.id;
+		const isUserReview = Boolean(token) && review.user?.id === tokenUserId;
 		return (
 			<React.Fragment key={review.id}>
 				<ListItem alignItems="flex-start">
@@ -131,9 +159,9 @@ export default function RatingsSection({
 							src={
 								review.user?.picture?.data
 									? convertImage(review.user.picture.data)
-									: null
+									: undefined
 							}>
-							{review.user ? review.user.name.split(" ")[1][0] : <Person />}
+							{review.user ? (review.user.name?.split(" ")[1]?.[0] ?? "") : <Person />}
 						</Avatar>
 					</ListItemAvatar>
 					<ListItemText
@@ -164,8 +192,8 @@ export default function RatingsSection({
 													name="edit-rating"
 													value={editingRatingStars}
 													precision={0.5}
-													onChange={(e, newValue) =>
-														setEditingRatingStars(newValue)
+													onChange={(_e, newValue) =>
+														setEditingRatingStars(newValue ?? 0)
 													}
 												/>
 												<FormTextField
@@ -222,13 +250,13 @@ export default function RatingsSection({
 									component="div"
 									variant="caption"
 									color="text.secondary">
-									{new Date(review.createdAt).toLocaleDateString()}
+									{new Date(String(review.createdAt ?? "")).toLocaleDateString()}
 								</Typography>
 							</>
 						}
 					/>
 				</ListItem>
-				{index < surgeryData.ratings.breakdown.length - 1 && <Divider />}
+				{(index < (surgeryData.ratings?.breakdown?.length ?? 0) - 1) && <Divider />}
 			</React.Fragment>
 		);
 	};
@@ -241,12 +269,12 @@ export default function RatingsSection({
 			</Typography>
 
 			<Grid2 container spacing={3} alignItems="center" mb={3}>
-				<Grid2 item>
+				<Grid2>
 					<Typography variant="h2" component="div">
-						{surgeryData.ratings?.average.toFixed(1) || "0"}
+						{surgeryData.ratings?.average?.toFixed(1) ?? "0"}
 					</Typography>
 				</Grid2>
-				<Grid2 item>
+				<Grid2>
 					<Rating
 						value={surgeryData.ratings?.average || 0}
 						precision={0.5}
@@ -258,9 +286,9 @@ export default function RatingsSection({
 					</Typography>
 				</Grid2>
 			</Grid2>
-			{surgeryData.ratings?.breakdown.length > 0 && surgeryData.ratings ? (
+			{(surgeryData.ratings?.breakdown?.length ?? 0) > 0 && surgeryData.ratings ? (
 				<List>
-					{surgeryData.ratings.breakdown.map((review, index) =>
+					{(surgeryData.ratings?.breakdown ?? []).map((review: RatingReview, index: number) =>
 						renderRatingReview(review, index)
 					)}
 				</List>
@@ -285,7 +313,7 @@ export default function RatingsSection({
 							name="new-rating"
 							value={newRatingStars}
 							precision={0.5}
-							onChange={(e, newValue) => setNewRatingStars(newValue)}
+							onChange={(_e, newValue) => setNewRatingStars(newValue ?? 0)}
 							disabled={!isAuthorizedToRate}
 						/>
 						<FormTextField
