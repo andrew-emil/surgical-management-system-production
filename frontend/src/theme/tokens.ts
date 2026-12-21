@@ -123,7 +123,9 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 			primary: {
 				main: tokens.primary,
 				dark: tokens.primaryHover,
-				contrastText: "#F8FAFC",
+				// The dark palette's primary is a bright accent, so its label has to be the dark
+				// canvas: #F8FAFC on #4C8FD6 measures 3.23:1, #0B111E measures 5.58:1.
+				contrastText: isDark ? "#0B111E" : "#F8FAFC",
 			},
 			secondary: {
 				main: tokens.secondary,

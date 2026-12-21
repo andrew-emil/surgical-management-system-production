@@ -116,3 +116,11 @@ To turn it off in the local stack, set `Dev__ExposeOtp=false` for the `api` serv
 ## Status
 
 Backend: hardened and building clean (0 errors, 0 warnings). Frontend: still the original JavaScript app, being migrated to TypeScript and rewired to this API phase by phase (see `docs/PLAN.md`). The frontend CI job exists but is not a required check until that migration lands.
+
+### The shell used to reload the document on every nav click
+
+`Drawer.tsx` rendered each navigation row as an anchor with an `href`, so every click was a full
+document load rather than a router navigation. Because the access token lives in memory only
+(`src/api/tokenStore.ts`), each of those reloads dropped it and the app bounced to `/login` on the
+next screen. The rows are `RouterLink`s now, and the same goes for the brand link in the app bar.
+If a nav row ever grows an `href` again, this comes back.

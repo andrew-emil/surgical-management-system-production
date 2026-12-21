@@ -594,3 +594,24 @@ Second pass, after fixing the three defects the first pass left open:
   TypeError. The page now reads the loader's union properly and shows the message instead of
   crashing. The error boundary also gained a `main` landmark and a real `h1` (it rendered neither,
   and it used a hardcoded red instead of a token).
+
+Dark theme, same method, same build: `/login` 1.00, `/admin/dashboard` 1.00, `/admin/audit` 1.00,
+`/admin/users` 1.00, `/procedure-types` 1.00, `/surgeries` 1.00, `/create_surgery` 1.00. The first
+dark pass was 0.94-0.97 across five of those pages, all from one cause: contained primary buttons
+were `#F8FAFC` labels on `#4C8FD6`, 3.23:1. Dark mode's primary is a bright accent, so its label is
+the dark canvas now (`#0B111E`, 5.58:1), the same rule `secondary` already followed.
+
+`/otp` cannot be scored by Lighthouse at all: without the pending-OTP state a fresh load redirects to
+`/login`, so there is no URL to point it at. It was audited instead with axe-core (the engine
+Lighthouse runs) inside the real flow, both themes: 0 violations, 24 passes, 0 incomplete, run JSON
+in `docs/screens/phase5/lighthouse/axe_otp_light.json` and `axe_otp_dark.json`.
+
+Keyboard pass, first run: login -> OTP -> dashboard completes with Tab and typing only, ending on `/`.
+The other two flows are not verified yet. The harness needs fixing before its result means anything:
+it reads attributes instead of the computed accessible name, so MUI's combobox divs look unnamed
+whether or not they are, and its cookie injection leaves the app without a session on the second
+navigation, which sent the admin flow to `/login`. What the run did prove: `/create_surgery` is
+reachable by Tab from the first field through the selects to the stepper, and every one of the three
+selects shares `id="demo-simple-select-standard"` and `labelId="demo-simple-select-standard-label"`,
+so duplicate ids were making their labels ambiguous. Those are unique now (`field-1` .. `field-4`,
+`equipment`).

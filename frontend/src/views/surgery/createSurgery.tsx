@@ -332,12 +332,12 @@ function StepOne({ payload, setPayload, onComplete }: StepProps) {
 					</Box>
 					<Box sx={{ width: { xs: "100%", sm: "50%" } }}>
 						<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-							<InputLabel id="demo-simple-select-standard-label">
+							<InputLabel id="field-1-label">
 								Affiliations
 							</InputLabel>
 							<Select<string | number>
-								labelId="demo-simple-select-standard-label"
-								id="demo-simple-select-standard"
+								labelId="field-1-label"
+								id="field-1-select"
 								value={affiliation ?? ""}
 								onChange={handleAffiliationChange}
 								label="Affiliation">
@@ -354,12 +354,12 @@ function StepOne({ payload, setPayload, onComplete }: StepProps) {
 						<FormControl
 							variant="standard"
 							sx={{ minWidth: "100%", marginTop: "1rem" }}>
-							<InputLabel id="demo-simple-select-standard-label">
+							<InputLabel id="field-2-label">
 								Departments
 							</InputLabel>
 							<Select
-								labelId="demo-simple-select-standard-label"
-								id="demo-simple-select-standard"
+								labelId="field-2-label"
+								id="field-2-select"
 								value={department}
 								onChange={handleDepartmentChange}
 								label="Department"
@@ -381,12 +381,12 @@ function StepOne({ payload, setPayload, onComplete }: StepProps) {
 						<FormControl
 							variant="standard"
 							sx={{ minWidth: "100%", marginTop: "1rem" }}>
-							<InputLabel id="demo-simple-select-standard-label">
+							<InputLabel id="field-3-label">
 								Procedure Type
 							</InputLabel>
 							<Select<string | number | number[]>
-								labelId="demo-simple-select-standard-label"
-								id="demo-simple-select-standard"
+								labelId="field-3-label"
+								id="field-3-select"
 								value={procedure}
 								onChange={handleProcedureChange}
 								label="Procedure Type">
@@ -411,11 +411,11 @@ function StepOne({ payload, setPayload, onComplete }: StepProps) {
 								marginTop: "1rem",
 								marginBottom: "1rem",
 							}}>
-							<InputLabel id="demo-multiple-checkbox-label">
+							<InputLabel id="equipment-label">
 								Equipments
 							</InputLabel>
 							<Select
-								labelId="demo-multiple-checkbox-label"
+								labelId="equipment-label"
 								id="demo-multiple-checkbox"
 								multiple
 								value={equipment}
@@ -623,12 +623,12 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 				<Box sx={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
 					<Box sx={{ width: "100%" }}>
 						<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-							<InputLabel id="demo-simple-select-standard-label">
+							<InputLabel id="field-4-label">
 								Lead Surgeon
 							</InputLabel>
 							<Select
-								labelId="demo-simple-select-standard-label"
-								id="demo-simple-select-standard"
+								labelId="field-4-label"
+								id="field-4-select"
 								value={leadSurgeon}
 								onChange={(event) => setLeadSurgeon(event.target.value)}
 								label="Lead Surgeon">
