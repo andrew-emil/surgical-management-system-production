@@ -69,25 +69,36 @@ export default function RatingsSection({
 		((surgeryData.team?.some((member) => member.id === currentUserId) ?? false) ||
 			currentUserId === surgeryData.metadata?.leadSurgeonId);
 
+	const surgeryId = surgeryData.metadata?.id;
+
+	/** GET /api/surgeries/{id}/ratings, mapped to the shape this section draws. */
+	const refreshRatings = async () => {
+		if (!surgeryId) return;
+		const { data } = await axiosClient.get<
+			Array<{ id: string; stars: number; comment?: string; reviewerId: string; reviewerName: string }>
+		>(`/surgeries/${surgeryId}/ratings`);
+		updateRatingsState(
+			(data ?? []).map((rating) => ({
+				id: rating.id,
+				stars: rating.stars,
+				comment: rating.comment,
+				user: { id: rating.reviewerId, name: rating.reviewerName },
+			}))
+		);
+	};
+
 	const handleRatingSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		setIsSubmitting(true);
 		setFormError(null);
 		try {
-			const payload = {
-				surgeryId: surgeryData.metadata?.id,
-				stars: newRatingStars,
-				comment: newRatingComment.trim(),
-			};
-			const { data: responseData } = await axiosClient.post(
-				"/rating",
-				payload,
-				{
-					withCredentials: true,
-				}
+			if (!surgeryId) throw new Error("No surgery selected.");
+			await axiosClient.post(
+				`/surgeries/${surgeryId}/ratings`,
+				{ stars: newRatingStars, comment: newRatingComment.trim() || undefined },
+				{ withCredentials: true }
 			);
-			const newRating = responseData.data;
-			updateRatingsState([...(surgeryData.ratings?.breakdown ?? []), newRating as RatingReview]);
+			await refreshRatings();
 			setNewRatingStars(0);
 			setNewRatingComment("");
 		} catch (error) {
@@ -110,19 +121,13 @@ export default function RatingsSection({
 	const handleUpdateRating = async (e: React.FormEvent, ratingId: string) => {
 		e.preventDefault();
 		try {
-			const { data: responseData } = await axiosClient.patch(
-				`/rating/${ratingId}`,
-				{
-					stars: editingRatingStars,
-					comment: editingRatingComment,
-				},
+			if (!surgeryId) throw new Error("No surgery selected.");
+			await axiosClient.patch(
+				`/surgeries/${surgeryId}/ratings/${ratingId}`,
+				{ stars: editingRatingStars, comment: editingRatingComment },
 				{ withCredentials: true }
 			);
-			const updatedRating = responseData.data;
-			const updatedBreakdown = (surgeryData.ratings?.breakdown ?? []).map((r: RatingReview) =>
-				r.id === ratingId ? updatedRating : r
-			);
-			updateRatingsState(updatedBreakdown);
+			await refreshRatings();
 			setEditingRatingId(null);
 		} catch (error) {
 			console.error(error);
@@ -131,13 +136,11 @@ export default function RatingsSection({
 
 	const handleDeleteRating = async (ratingId?: string) => {
 		try {
-			await axiosClient.delete(`/rating/${ratingId ?? ""}`, {
+			if (!surgeryId || !ratingId) throw new Error("No rating selected.");
+			await axiosClient.delete(`/surgeries/${surgeryId}/ratings/${ratingId}`, {
 				withCredentials: true,
 			});
-			const updatedBreakdown = (surgeryData.ratings?.breakdown ?? []).filter(
-				(r: RatingReview) => r.id !== ratingId
-			);
-			updateRatingsState(updatedBreakdown);
+			await refreshRatings();
 		} catch (error) {
 			console.error(error);
 		}

@@ -231,6 +231,13 @@ public record CreateRatingDto
     public string? Comment { get; init; }
 }
 
+/// <summary>PATCH /api/surgeries/{id}/ratings/{ratingId}.</summary>
+public record UpdateRatingDto
+{
+    public short Stars { get; init; }
+    public string? Comment { get; init; }
+}
+
 /// <summary>PUT /api/surgeries/{id}/equipment: the whole set, replaced.</summary>
 public record ReplaceSurgeryEquipmentDto
 {

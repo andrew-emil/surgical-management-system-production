@@ -6,18 +6,44 @@ import { useLoaderData } from "react-router";
 import { useNavigate } from "react-router-dom";
 import { FormButton } from "../../components/StyledComponents";
 
-/** What the old Node API returned for an open slot. Rewired with the surgery endpoints. */
+/** One row of GET /api/surgeries/open-slots, mapped by fetchSurgeriesWithOpenSlots. */
 interface OpenSlotSurgery {
 	id: string;
-	surgeryName?: string;
-	hospital?: string;
-	availableSlot?: string;
-	department?: string;
-	leadSurgeon?: string;
+	title?: string;
+	name?: string;
+	affiliationName?: string;
+	departmentName?: string;
+	leadSurgeonName?: string;
+	openSlotsCount?: number;
+	totalSlots?: number;
+	scheduledStartAt?: string;
+	date?: string;
+	time?: string;
 }
 
+interface OpenSlotsLoaderData {
+	surgeries?: OpenSlotSurgery[];
+	pagination?: unknown;
+}
+
+const formatWhen = (surgery: OpenSlotSurgery) => {
+	const raw = surgery.scheduledStartAt ?? surgery.date;
+	if (!raw) return "";
+	const date = new Date(raw);
+	if (Number.isNaN(date.getTime())) return "";
+	return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], {
+		hour: "2-digit",
+		minute: "2-digit",
+	})}`;
+};
+
 export default function OpenSlotsSurgeries() {
-	const openSlots = useLoaderData() as OpenSlotSurgery[];
+	// The loader answers with the paged envelope ({ surgeries, pagination }); reading it as a bare
+	// array left .length undefined and the screen said "No available slots" over real rows.
+	const loaderData = useLoaderData() as OpenSlotsLoaderData | OpenSlotSurgery[];
+	const openSlots: OpenSlotSurgery[] = Array.isArray(loaderData)
+		? loaderData
+		: (loaderData?.surgeries ?? []);
 	const navigate = useNavigate();
 
 	return (
@@ -29,8 +55,8 @@ export default function OpenSlotsSurgeries() {
 							key={surgery.id}
 							sx={{ width: "100%", borderRadius: 3, boxShadow: 3, p: 2 }}>
 							<CardHeader
-								title={surgery.surgeryName}
-								subheader={surgery.hospital}
+								title={surgery.title ?? surgery.name}
+								subheader={surgery.affiliationName}
 								slotProps={{
 									title: { variant: "h6", fontWeight: 600 },
 									subheader: { color: "text.secondary" },
@@ -38,15 +64,20 @@ export default function OpenSlotsSurgeries() {
 							/>
 							<Divider />
 							<CardContent>
-								<Box
-									sx={{ display: "flex", justifyContent: "space-between" }}>
+								<Box sx={{ display: "flex", justifyContent: "space-between" }}>
 									<Box display="flex" flexDirection="column" gap={1}>
 										<Typography variant="body1">
-											<strong>Available Slot:</strong>{" "}
-											{surgery.availableSlot}
+											<strong>Available Slots:</strong>{" "}
+											{surgery.openSlotsCount ?? 0} of {surgery.totalSlots ?? 0}
 										</Typography>
 										<Typography variant="body1">
-											<strong>Department:</strong> {surgery.department}
+											<strong>Department:</strong> {surgery.departmentName}
+										</Typography>
+										<Typography variant="body1">
+											<strong>Lead Surgeon:</strong> {surgery.leadSurgeonName}
+										</Typography>
+										<Typography variant="body1">
+											<strong>Scheduled:</strong> {formatWhen(surgery)}
 										</Typography>
 									</Box>
 									<Box sx={{ alignSelf: "flex-end" }}>
@@ -54,11 +85,7 @@ export default function OpenSlotsSurgeries() {
 											type="button"
 											variant="contained"
 											className="btn btn-black btn-block"
-											onClick={() =>
-												navigate(
-													`/surgeries-request/${surgery.id}consultantId=${surgery.leadSurgeon}`
-												)
-											}>
+											onClick={() => navigate(`/surgeries-request/${surgery.id}`)}>
 											Request Surgery
 										</FormButton>
 									</Box>

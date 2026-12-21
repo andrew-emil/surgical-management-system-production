@@ -74,7 +74,7 @@ interface LookupRow {
 
 /** A doctor the scheduling endpoint recommends for a slot. */
 interface RecommendedStaffRow {
-	id: number;
+	id: string;
 	name?: string;
 	firstName?: string;
 	lastName?: string;
@@ -481,50 +481,30 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 	const [loading, setLoading] = useState(false);
 	const [leadSurgeon, setLeadSurgeon] = useState<number | string | null>(null);
 	const [recommendedStaffData, setRecommendedStaffData] = useState<RecommendedStaffRow[]>([]);
-	const [rolesData, setRolesData] = useState<LookupRow[]>([]);
-
-	// Maintain separate state for each selected staff, role, and notes
-	const [selectedSurgeons, setSelectedSurgeons] = useState<Array<number | string>>([]);
-	const [selectedRoles, setSelectedRoles] = useState<Array<number | string>>([]);
-	const [notes, setNotes] = useState<string[]>([]); // New state for notes
 
 	useEffect(() => {
 		setLoading(true);
+		// The .NET API has no staff-recommendation endpoint, and section 13 does not add one. The
+		// lead surgeon is the signed-in user by default, which is the common case and the one the
+		// API allows a non-admin to create. The recommendation panel is hidden rather than shown
+		// empty; the close-out names it as a decision for the owner.
 		axiosClient
-			.post(
-				"/schedule/recommend-staff",
-				{
-					affiliationId: payload["affiliation"],
-					departmentId: payload["department"],
-					date: payload["date"],
-					time: payload["time"],
-				},
-				{ withCredentials: true }
-			)
+			.get("/auth/me", { withCredentials: true })
 			.then(({ data }) => {
-				setRecommendedStaffData(data.recommendedStaff);
+				const me = data as { id?: string; firstName?: string; lastName?: string };
+				setRecommendedStaffData(
+					me?.id
+						? [{ id: me.id, firstName: me.firstName ?? "", lastName: me.lastName ?? "", expertise: "" }]
+						: []
+				);
+				if (me?.id) setLeadSurgeon(me.id);
 				setLoading(false);
 			})
-			.catch((caught: unknown) => {
-				setErr({
-					general: getApiMessage(caught, "The recommended staff could not be loaded."),
-				});
-			});
-		// Mount only on purpose: this asks for recommendations for the slot chosen in step one and
-		// must not re-run when the payload changes underneath it.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+			.catch(() => setLoading(false));
+		// Mount only on purpose: the lead surgeon default must not be overwritten when the payload
+		// changes underneath it.
 	}, []);
 
-	useEffect(() => {
-		setLoading(true);
-		axiosClient
-			.get("/surgical-role", { withCredentials: true })
-			.then(({ data }) => {
-				setRolesData(data);
-				setLoading(false);
-			})
-			.catch(() => {});
-	}, []);
 
 	if (loading) {
 		return (
@@ -534,32 +514,8 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 		);
 	}
 
-	const handleSurgeonChange = (
-		index: number,
-		event: { target: { value: string | number } }
-	) => {
-		const newSurgeons = [...selectedSurgeons];
-		newSurgeons[index] = event.target.value;
-		setSelectedSurgeons(newSurgeons);
-	};
 
-	const handleRoleChange = (
-		index: number,
-		event: { target: { value: string | number } }
-	) => {
-		const newRoles = [...selectedRoles];
-		newRoles[index] = event.target.value;
-		setSelectedRoles(newRoles);
-	};
 
-	const handleNotesChange = (
-		index: number,
-		event: { target: { value: string } }
-	) => {
-		const newNotes = [...notes];
-		newNotes[index] = event.target.value; // Update the specific index for notes
-		setNotes(newNotes);
-	};
 
 	const validateFields = () => {
 		const newErrors: Record<string, string> = {};
@@ -571,19 +527,6 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 	const collectPayload = () => {
 		if (!validateFields()) return;
 
-		const team = selectedSurgeons
-			.map((surgeon, index) => {
-				if (surgeon && selectedRoles[index]) {
-					return {
-						doctorId: surgeon,
-						roleId: selectedRoles[index],
-						notes: notes[index] || "", // Include notes for each surgeon
-					};
-				}
-				return null;
-			})
-			.filter((item) => item !== null);
-
 		setPayload({
 			...payload,
 			hospitalId: payload.affiliation ?? undefined,
@@ -591,7 +534,7 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 			name: payload.name,
 			leadSurgeon: leadSurgeon,
 			procedureTypeId: payload.procedure,
-			doctorsTeam: team,
+			doctorsTeam: [],
 			slots: payload.slots ?? "",
 			date: payload.date,
 			time: payload.time,
@@ -659,82 +602,8 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 							gap: "1rem",
 							width: "calc(100% - 1rem)",
 						}}>
-						{Array.from({ length: Number(payload.slots ?? 0) }).map((_, index) => (
-							<Box
-								key={index}
-								sx={{
-									width: "100%",
-									display: "flex",
-									flexDirection: "column",
-									gap: "1rem",
-								}}>
-								<Box
-									sx={{
-										display: "flex",
-										flexDirection: "row",
-										width: "50%",
-										gap: "1rem",
-									}}>
-									<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-										<InputLabel
-											id={`demo-simple-select-standard-label-${index}`}>
-											Recommended Staff
-										</InputLabel>
-										<Select
-											labelId={`demo-simple-select-standard-label-${index}`}
-											id={`demo-simple-select-standard-${index}`}
-											value={selectedSurgeons[index] || ""}
-											onChange={(event) => handleSurgeonChange(index, event)}
-											label="Recommended Staff">
-											<MenuItem value="">
-												<em>None</em>
-											</MenuItem>
-											{recommendedStaffData.map((Surgeon) => (
-												<MenuItem key={Surgeon.id} value={Surgeon.id}>
-													{Surgeon.firstName +
-														" " +
-														Surgeon.lastName +
-														"|" +
-														Surgeon.expertise}
-												</MenuItem>
-											))}
-										</Select>
-									</FormControl>
-
-									<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-										<InputLabel id={`role-select-label-${index}`}>
-											Role
-										</InputLabel>
-										<Select
-											labelId={`role-select-label-${index}`}
-											id={`role-select-${index}`}
-											value={selectedRoles[index] || ""}
-											onChange={(event) => handleRoleChange(index, event)}
-											label="Role">
-											<MenuItem value="">
-												<em>None</em>
-											</MenuItem>
-											{rolesData.map((role) => (
-												<MenuItem key={role.id} value={role.id}>
-													{role.name}
-												</MenuItem>
-											))}
-										</Select>
-									</FormControl>
-								</Box>
-								{/* Add Notes Field */}
-								<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-									<FormTextField
-										label="Notes"
-										value={notes[index] || ""}
-										onChange={(event) => handleNotesChange(index, event)}
-										multiline
-										rows={3}
-										variant="outlined"
-									/>
-								</FormControl>
-							</Box>
-						))}
+						{/* The team is filled by participation requests on the new API, so the
+						    per-slot recommended-staff/role/notes controls are hidden here. */}
 					</Box>
 				</Box>
 			</form>
@@ -771,8 +640,33 @@ function StepThree({ payload }: { payload: SurgeryPayload }) {
 
 	const confirmSurgery = () => {
 		setLoading(true);
+
+		// POST /api/surgeries with the .NET DTO: one start and one end instant, ids as numbers, and
+		// equipment as { id, quantity }. The old payload sent date, time and estimatedEndTime apart.
+		const startAt = new Date(`${date}T${time}:00`);
+		const endAt = new Date(`${date}T${estimatedEndTime}:00`);
+		const body = {
+			title: name,
+			affiliationId: Number(hospitalId ?? payload.affiliation ?? 0),
+			departmentId: Number(departmentId ?? payload.department ?? 0),
+			procedureTypeId: Number(Array.isArray(procedureTypeId) ? procedureTypeId[0] : procedureTypeId ?? payload.procedure ?? 0),
+			leadSurgeonId: String(leadSurgeon ?? ""),
+			scheduledStartAt: Number.isNaN(startAt.getTime()) ? null : startAt.toISOString(),
+			scheduledEndAt: Number.isNaN(endAt.getTime()) ? null : endAt.toISOString(),
+			totalSlots: Number(slots ?? 1),
+			cptCode: cptCode ?? "",
+			icdCode: icdCode ?? "",
+			patientBmi: patientBmi ? Number(patientBmi) : undefined,
+			patientComorbidities: patientComorbidity ?? [],
+			primaryDiagnosis: patientDiagnosis,
+			equipment: (surgeryEquipments ?? []).map((id) => ({
+				surgicalEquipmentId: Number(id),
+				quantity: 1,
+			})),
+		};
+
 		axiosClient
-			.post("/surgery", payload, { withCredentials: true })
+			.post("/surgeries", body, { withCredentials: true })
 			.then(() => {
 				setRedirect(true);
 			})

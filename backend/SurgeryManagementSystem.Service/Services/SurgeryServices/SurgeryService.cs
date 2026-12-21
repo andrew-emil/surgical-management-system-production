@@ -568,6 +568,83 @@ public class SurgeryService(
         return await GetAsync(callerId, surgeryId, ct);
     }
 
+
+    public async Task<SurgeryDetailDto> UpdateRatingAsync(
+        Guid callerId,
+        Guid surgeryId,
+        Guid ratingId,
+        UpdateRatingDto dto,
+        CancellationToken ct = default
+    )
+    {
+        if (dto.Stars is < 1 or > 5)
+            throw new BadRequestException("Stars must be between 1 and 5.");
+
+        SurgeryRating rating = await LoadOwnRatingAsync(callerId, surgeryId, ratingId, ct);
+        rating.Stars = dto.Stars;
+        rating.Comment = dto.Comment;
+        unitOfWork.Repository<SurgeryRating>().Update(rating);
+        await unitOfWork.CompleteAsync();
+
+        await RecomputeRatingAsync(surgeryId, ct);
+        return await GetAsync(callerId, surgeryId, ct);
+    }
+
+    public async Task<SurgeryDetailDto> DeleteRatingAsync(
+        Guid callerId,
+        Guid surgeryId,
+        Guid ratingId,
+        CancellationToken ct = default
+    )
+    {
+        SurgeryRating rating = await LoadOwnRatingAsync(callerId, surgeryId, ratingId, ct);
+        unitOfWork.Repository<SurgeryRating>().Delete(rating);
+        await unitOfWork.CompleteAsync();
+
+        await RecomputeRatingAsync(surgeryId, ct);
+        return await GetAsync(callerId, surgeryId, ct);
+    }
+
+    /// <summary>A rating is the reviewer's own row: nobody edits or deletes someone else's.</summary>
+    private async Task<SurgeryRating> LoadOwnRatingAsync(
+        Guid callerId,
+        Guid surgeryId,
+        Guid ratingId,
+        CancellationToken ct
+    )
+    {
+        SurgeryRating rating =
+            await unitOfWork
+                .Repository<SurgeryRating>()
+                .Query()
+                .FirstOrDefaultAsync(r => r.Id == ratingId && r.SurgeryId == surgeryId, ct)
+            ?? throw new NotFoundException("Rating not found.");
+
+        if (rating.ReviewerId != callerId)
+            throw new ForbiddenException("A rating belongs to the person who wrote it.");
+
+        return rating;
+    }
+
+    private async Task RecomputeRatingAsync(Guid surgeryId, CancellationToken ct)
+    {
+        List<int> stars = await unitOfWork
+            .Repository<SurgeryRating>()
+            .Query()
+            .Where(r => r.SurgeryId == surgeryId)
+            .Select(r => (int)r.Stars)
+            .ToListAsync(ct);
+
+        Surgery surgery = await unitOfWork
+            .Repository<Surgery>()
+            .Query()
+            .FirstAsync(s => s.Id == surgeryId, ct);
+        surgery.RatingCount = stars.Count;
+        surgery.AverageRating = stars.Count == 0 ? 0 : Math.Round((decimal)stars.Average(), 2);
+        unitOfWork.Repository<Surgery>().Update(surgery);
+        await unitOfWork.CompleteAsync();
+    }
+
     public async Task<SurgeryDetailDto> ReplaceEquipmentAsync(
         Guid callerId,
         Guid surgeryId,
@@ -629,6 +706,9 @@ public class SurgeryService(
             await unitOfWork
                 .Repository<Surgery>()
                 .Query()
+                // The equipment rows are replaced on save; without them loaded the update would
+                // insert duplicates of rows it cannot see and break the composite key.
+                .Include(s => s.EquipmentAssignments)
                 .FirstOrDefaultAsync(s => s.Id == surgeryId && !s.IsDeleted, ct)
             ?? throw new NotFoundException("Surgery not found.");
 
@@ -745,27 +825,52 @@ public class SurgeryService(
     {
         var repository = unitOfWork.Repository<SurgeryEquipmentAssignment>();
 
-        if (surgery.EquipmentAssignments.Count > 0)
-        {
-            repository.DeleteRange(surgery.EquipmentAssignments.ToList());
-            surgery.EquipmentAssignments.Clear();
-        }
+        // Duplicate ids are folded into one row per equipment item, which is what the composite
+        // key (surgery, equipment) allows.
+        List<SurgeryEquipmentInputDto> wanted = (inputs ?? Array.Empty<SurgeryEquipmentInputDto>())
+            .GroupBy(input => input.SurgicalEquipmentId)
+            .Select(group => new SurgeryEquipmentInputDto(group.Key, group.Sum(input => input.Quantity)))
+            .ToList();
 
-        if (inputs is null || inputs.Count == 0)
-            return;
-
-        List<int> ids = inputs.Select(i => i.SurgicalEquipmentId).Distinct().ToList();
-        int known = await unitOfWork
-            .Repository<SurgicalEquipment>()
-            .Query()
-            .CountAsync(e => ids.Contains(e.Id), ct);
-        if (known != ids.Count)
-            throw new BadRequestException("One of the equipment ids does not exist.");
-
-        foreach (SurgeryEquipmentInputDto input in inputs)
+        foreach (SurgeryEquipmentInputDto input in wanted)
         {
             if (input.Quantity < 1)
                 throw new BadRequestException("Equipment quantity must be at least 1.");
+        }
+
+        if (wanted.Count > 0)
+        {
+            List<int> ids = wanted.Select(input => input.SurgicalEquipmentId).ToList();
+            int known = await unitOfWork
+                .Repository<SurgicalEquipment>()
+                .Query()
+                .CountAsync(equipment => ids.Contains(equipment.Id), ct);
+            if (known != ids.Count)
+                throw new BadRequestException("One of the equipment ids does not exist.");
+        }
+
+        // Deleting a row and re-inserting the same key in one SaveChanges is ordered as an insert
+        // first, which the composite primary key rejects. Kept rows are updated in place instead.
+        foreach (SurgeryEquipmentAssignment existing in surgery.EquipmentAssignments.ToList())
+        {
+            SurgeryEquipmentInputDto? match = wanted.FirstOrDefault(
+                input => input.SurgicalEquipmentId == existing.SurgicalEquipmentId
+            );
+            if (match is null)
+            {
+                repository.Delete(existing);
+                surgery.EquipmentAssignments.Remove(existing);
+            }
+            else
+            {
+                existing.Quantity = match.Quantity;
+            }
+        }
+
+        foreach (SurgeryEquipmentInputDto input in wanted)
+        {
+            if (surgery.EquipmentAssignments.Any(existing => existing.SurgicalEquipmentId == input.SurgicalEquipmentId))
+                continue;
 
             surgery.EquipmentAssignments.Add(
                 new SurgeryEquipmentAssignment
@@ -828,6 +933,9 @@ public class SurgeryService(
             await unitOfWork
                 .Repository<Surgery>()
                 .Query()
+                // The equipment rows are replaced on save; without them loaded the update would
+                // insert duplicates of rows it cannot see and break the composite key.
+                .Include(s => s.EquipmentAssignments)
                 .FirstOrDefaultAsync(s => s.Id == surgeryId && !s.IsDeleted, ct)
             ?? throw new NotFoundException("Surgery not found.");
 

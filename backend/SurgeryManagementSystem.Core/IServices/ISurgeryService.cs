@@ -80,6 +80,21 @@ public interface ISurgeryService
         CancellationToken ct = default
     );
 
+    Task<SurgeryDetailDto> UpdateRatingAsync(
+        Guid callerId,
+        Guid surgeryId,
+        Guid ratingId,
+        UpdateRatingDto dto,
+        CancellationToken ct = default
+    );
+
+    Task<SurgeryDetailDto> DeleteRatingAsync(
+        Guid callerId,
+        Guid surgeryId,
+        Guid ratingId,
+        CancellationToken ct = default
+    );
+
     Task<SurgeryDetailDto> ReplaceEquipmentAsync(
         Guid callerId,
         Guid surgeryId,

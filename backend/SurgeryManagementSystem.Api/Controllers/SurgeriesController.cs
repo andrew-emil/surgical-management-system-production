@@ -124,6 +124,31 @@ public class SurgeriesController(ISurgeryService surgeryService) : ControllerBas
         CancellationToken ct = default
     ) => Ok(await surgeryService.AddRatingAsync(GetCurrentUserId(), surgeryId, dto, ct));
 
+    [HttpPatch("{surgeryId:guid}/ratings/{ratingId:guid}")]
+    public async Task<ActionResult<SurgeryDetailDto>> UpdateRating(
+        Guid surgeryId,
+        Guid ratingId,
+        [FromBody] UpdateRatingDto dto,
+        CancellationToken ct = default
+    ) =>
+        Ok(
+            await surgeryService.UpdateRatingAsync(
+                GetCurrentUserId(),
+                surgeryId,
+                ratingId,
+                dto,
+                ct
+            )
+        );
+
+    [HttpDelete("{surgeryId:guid}/ratings/{ratingId:guid}")]
+    public async Task<ActionResult<SurgeryDetailDto>> DeleteRating(
+        Guid surgeryId,
+        Guid ratingId,
+        CancellationToken ct = default
+    ) =>
+        Ok(await surgeryService.DeleteRatingAsync(GetCurrentUserId(), surgeryId, ratingId, ct));
+
     [HttpPut("{surgeryId:guid}/equipment")]
     public async Task<ActionResult<SurgeryDetailDto>> ReplaceEquipment(
         Guid surgeryId,

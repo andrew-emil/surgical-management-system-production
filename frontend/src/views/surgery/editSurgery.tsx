@@ -17,82 +17,97 @@ import {
 } from "@mui/material";
 
 import axiosClient from "../../axiosClient";
-import { FormTextField } from "../../components/StyledComponents";
 import { getApiMessage } from "../../types/errors";
 
-const STATUS = {
-	COMPLETED: "Completed",
-	ONGOING: "Ongoing",
-	CANCELLED: "Cancelled",
-} as const;
-
-/** A doctor the scheduling endpoint recommends; the Select stores the whole row as its value. */
-interface RecommendedStaff {
-	id: number;
-	firstName?: string;
-	lastName?: string;
-	expertise?: string;
-}
-
-interface SurgicalRoleOption {
+/** A row from one of the lookup endpoints (affiliations, departments, procedure types). */
+interface LookupRow {
 	id: number;
 	name?: string;
 }
 
-interface TeamMemberRow {
-	name?: string;
-	hospitalRole?: string;
-	surgicalRole?: string;
-	doctorId?: { firstName?: string; lastName?: string; expertise?: string } | string;
-	roleId?: { name?: string } | string;
-	notes?: string;
+/** GET /api/surgeries/{id}/form: everything this screen edits, in one round trip. */
+interface SurgeryFormDto {
+	id: string;
+	title: string;
+	affiliationId: number;
+	departmentId: number;
+	procedureTypeId: number;
+	leadSurgeonId: string;
+	scheduledStartAt: string;
+	scheduledEndAt: string;
+	totalSlots: number;
+	cptCode: string;
+	icdCode: string;
+	estimatedBloodLossMl: number | null;
+	bloodProductsUsed: string | null;
+	patientReferenceCode: string | null;
+	patientBmi: number | null;
+	patientComorbidities: string[];
+	primaryDiagnosis: string | null;
+	equipment: Array<{ surgicalEquipmentId: number; name: string; quantity: number }>;
+	rowVersion: number;
 }
 
-interface AffiliationOption {
-	id: number;
-	name?: string;
+/** The parts of GET /api/surgeries/{id} this screen shows read-only: names, status, team. */
+interface SurgeryDetailDto {
+	status: string;
+	affiliationName: string;
+	departmentName: string;
+	procedureTypeName: string;
+	leadSurgeonName: string;
+	team: Array<{
+		id: string;
+		doctorId: string;
+		doctorName: string;
+		surgicalRoleName: string;
+		participationStatus: string;
+		joinedAt: string;
+	}>;
 }
 
-interface DepartmentOption {
-	id: number;
-	name?: string;
-}
+const pad = (value: number) => String(value).padStart(2, "0");
 
-/** The legacy surgery payload this form edits, section by section. */
-interface SurgeryFormData {
-	metadata?: {
-		name?: string;
-		hospital?: string | number;
-		department?: string | number;
-		leadSurgeon?: string;
-	};
-	timeline?: { date?: string; time?: string; status?: string };
-	patient?: { diagnosis?: string; comorbidity?: string[] | string; bmi?: string };
-	medicalCodes?: { cpt?: string; icd?: string };
-	team?: TeamMemberRow[];
-	slots?: number;
-}
+/** An ISO instant as the local calendar date the pickers show. */
+const toDateInput = (iso: string) => {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return "";
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+/** An ISO instant as the local wall-clock time the pickers show. */
+const toTimeInput = (iso: string) => {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return "";
+	return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 export default function EditSurgery() {
 	const query = new URLSearchParams(useLocation().search);
-	const id = Number.parseInt(query.get("id") ?? "", 10);
+	const id = query.get("id") ?? "";
 
 	const [loading, setLoading] = useState(true);
+	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [redirect, setRedirect] = useState(false);
-	const [formData, setFormData] = useState<SurgeryFormData>({});
-	const [affiliation, setAffiliation] = useState<string | number | null>(null);
-	const [department, setDepartment] = useState<string | number | null>(null);
-	const [recommendedStaffData, setRecommendedStaffData] = useState<RecommendedStaff[]>(
-		[]
-	);
-	const [rolesData, setRolesData] = useState<SurgicalRoleOption[]>([]);
-	const [leadSurgeon, setLeadSurgeon] = useState<string | null>(null);
-	const [selectedSurgeonIds, setSelectedSurgeonIds] = useState<Array<number | null>>([]);
-	const [selectedRoleIds, setSelectedRoleIds] = useState<Array<number | null>>([]);
-	const [departmentData, setDepartmentData] = useState<DepartmentOption[]>([]);
-	const [affiliationData, setAffiliationData] = useState<AffiliationOption[]>([]);
-	const [notes, setNotes] = useState<string[]>([]);
+	const [form, setForm] = useState<SurgeryFormDto | null>(null);
+	const [detail, setDetail] = useState<SurgeryDetailDto | null>(null);
+	const [affiliationData, setAffiliationData] = useState<LookupRow[]>([]);
+	const [departmentData, setDepartmentData] = useState<LookupRow[]>([]);
+
+	// The picker values, held apart from the loaded form so a half-edited screen never writes
+	// through to the object the form was read into.
+	const [affiliation, setAffiliation] = useState<number | "">("");
+	const [department, setDepartment] = useState<number | "">("");
+	const [date, setDate] = useState("");
+	const [time, setTime] = useState("");
+	const [endTime, setEndTime] = useState("");
+	const [title, setTitle] = useState("");
+	const [diagnosis, setDiagnosis] = useState("");
+	const [cpt, setCpt] = useState("");
+	const [icd, setIcd] = useState("");
+	const [comorbidities, setComorbidities] = useState("");
+	const [bmi, setBmi] = useState("");
+	const [totalSlots, setTotalSlots] = useState("1");
 
 	useEffect(() => {
 		if (!id) {
@@ -105,12 +120,23 @@ export default function EditSurgery() {
 		setLoading(true);
 
 		axiosClient
-			.get<SurgeryFormData>(`/surgery/get-surgrey/${id}`)
+			.get<SurgeryFormDto>(`/surgeries/${id}/form`, { withCredentials: true })
 			.then(({ data }) => {
 				if (!active) return;
-				setFormData(data);
+				setForm(data);
+				setTitle(data.title ?? "");
+				setAffiliation(data.affiliationId ?? "");
+				setDepartment(data.departmentId ?? "");
+				setDate(toDateInput(data.scheduledStartAt));
+				setTime(toTimeInput(data.scheduledStartAt));
+				setEndTime(toTimeInput(data.scheduledEndAt));
+				setDiagnosis(data.primaryDiagnosis ?? "");
+				setCpt(data.cptCode ?? "");
+				setIcd(data.icdCode ?? "");
+				setComorbidities((data.patientComorbidities ?? []).join(", "));
+				setBmi(data.patientBmi === null || data.patientBmi === undefined ? "" : String(data.patientBmi));
+				setTotalSlots(String(data.totalSlots ?? 1));
 				setError(null);
-				if (data.metadata?.leadSurgeon) setLeadSurgeon(data.metadata.leadSurgeon);
 			})
 			.catch((caught: unknown) => {
 				if (active) setError(getApiMessage(caught, "The surgery could not be loaded."));
@@ -124,20 +150,36 @@ export default function EditSurgery() {
 		};
 	}, [id]);
 
+	// Names, status and the team are read-only on this screen and come from the details endpoint.
 	useEffect(() => {
+		if (!id) return;
 		let active = true;
-		setLoading(true);
 
 		axiosClient
-			.get<{ affiliations?: AffiliationOption[] }>("/affiliation")
+			.get<SurgeryDetailDto>(`/surgeries/${id}`, { withCredentials: true })
 			.then(({ data }) => {
-				if (active) setAffiliationData(data.affiliations ?? []);
+				if (active) setDetail(data);
+			})
+			.catch(() => {
+				if (active) setDetail(null);
+			});
+
+		return () => {
+			active = false;
+		};
+	}, [id]);
+
+	useEffect(() => {
+		let active = true;
+
+		axiosClient
+			.get("/affiliations", { withCredentials: true })
+			.then(({ data }) => {
+				if (!active) return;
+				setAffiliationData(Array.isArray(data) ? data : (data.affiliations ?? []));
 			})
 			.catch(() => {
 				if (active) setAffiliationData([]);
-			})
-			.finally(() => {
-				if (active) setLoading(false);
 			});
 
 		return () => {
@@ -146,47 +188,19 @@ export default function EditSurgery() {
 	}, []);
 
 	useEffect(() => {
-		let active = true;
-
-		axiosClient
-			.get<SurgicalRoleOption[]>("/surgical-role")
-			.then(({ data }) => {
-				if (active) setRolesData(data);
-			})
-			.catch(() => {
-				if (active) setRolesData([]);
-			});
-
-		return () => {
-			active = false;
-		};
-	}, []);
-
-	// Once the affiliation list arrives, match the surgery's hospital name to an id.
-	useEffect(() => {
-		const hospitalName = formData.metadata?.hospital;
-		if (!hospitalName || affiliationData.length === 0) return;
-
-		const match = affiliationData.find((entry) => entry.name === hospitalName);
-		if (match) setAffiliation(match.id);
-	}, [affiliationData, formData.metadata?.hospital]);
-
-	useEffect(() => {
-		if (!affiliation) return;
+		if (affiliation === "") {
+			setDepartmentData([]);
+			return;
+		}
 
 		let active = true;
 
+		// GET /departments/{id} answers with one department; the list for an affiliation is
+		// GET /departments/affiliation/{affiliationId}.
 		axiosClient
-			.get<{ departments?: DepartmentOption[] }>(`/departments/${affiliation}`)
+			.get(`/departments/affiliation/${affiliation}`, { withCredentials: true })
 			.then(({ data }) => {
-				if (!active) return;
-				setDepartmentData(data.departments ?? []);
-
-				const departmentName = formData.metadata?.department;
-				const match = (data.departments ?? []).find(
-					(entry) => entry.name === departmentName
-				);
-				if (match) setDepartment(match.id);
+				if (active) setDepartmentData(Array.isArray(data) ? data : []);
 			})
 			.catch(() => {
 				if (active) setDepartmentData([]);
@@ -195,152 +209,52 @@ export default function EditSurgery() {
 		return () => {
 			active = false;
 		};
-	}, [affiliation, formData.metadata?.department]);
-
-	useEffect(() => {
-		if (!affiliation || !department || !formData.timeline?.date || !formData.timeline?.time)
-			return;
-
-		let active = true;
-
-		axiosClient
-			.post<{ recommendedStaff?: RecommendedStaff[] }>("/schedule/recommend-staff", {
-				affiliationId: Number(affiliation),
-				departmentId: Number(department),
-				date: formData.timeline.date,
-				time: formData.timeline.time,
-			})
-			.then(({ data }) => {
-				if (active) setRecommendedStaffData(data.recommendedStaff ?? []);
-			})
-			.catch(() => {
-				if (active) setRecommendedStaffData([]);
-			});
-
-		return () => {
-			active = false;
-		};
-	}, [affiliation, department, formData.timeline?.date, formData.timeline?.time]);
-
-	// The team shown in the payload follows the pickers below.
-	useEffect(() => {
-		const team = selectedSurgeonIds
-			.map((surgeonId, index) => {
-				const roleId = selectedRoleIds[index];
-				const surgeon = recommendedStaffData.find((entry) => entry.id === surgeonId);
-				const role = rolesData.find((entry) => entry.id === roleId);
-				if (!surgeon || !role) return null;
-				return {
-					doctorId: surgeon,
-					roleId: role,
-					notes: notes[index] ?? "",
-				} as unknown as TeamMemberRow;
-			})
-			.filter((entry): entry is TeamMemberRow => entry !== null);
-
-		setFormData((prev) => ({ ...prev, team }));
-	}, [notes, recommendedStaffData, rolesData, selectedRoleIds, selectedSurgeonIds]);
-
-	// The old version copied the top level and then wrote through the copy, which mutated the
-	// previous state object; each level is copied here so React sees a new value.
-	const handleChange = (path: string, value: unknown) => {
-		const keys = path.split(".");
-		setFormData((prev) => {
-			const updated = { ...prev } as Record<string, unknown>;
-			let current: Record<string, unknown> = updated;
-
-			for (let i = 0; i < keys.length - 1; i += 1) {
-				const key = keys[i] as string;
-				const next = { ...(current[key] as Record<string, unknown> | undefined) };
-				current[key] = next;
-				current = next;
-			}
-
-			current[keys[keys.length - 1] as string] = value;
-			return updated as SurgeryFormData;
-		});
-	};
-
-	const handleAffiliationChange = (event: { target: { value: string | number } }) => {
-		const selectedId = event.target.value;
-		setAffiliation(selectedId);
-		handleChange(
-			"metadata.hospital",
-			affiliationData.find((entry) => entry.id === selectedId)?.id ?? ""
-		);
-	};
-
-	const handleDepartmentChange = (event: { target: { value: string | number } }) => {
-		const selectedId = event.target.value;
-		setDepartment(selectedId);
-		handleChange(
-			"metadata.department",
-			departmentData.find((entry) => entry.id === selectedId)?.id ?? ""
-		);
-	};
-
-	// The pickers hold ids rather than whole objects: MUI only types string/number values, and
-	// the old object values made the selected row impossible to compare on a re-render.
-	const handleSurgeonChange = (
-		index: number,
-		event: { target: { value: string | number } }
-	) => {
-		const value = event.target.value;
-		const surgeonId = value === "" ? null : Number(value);
-		setSelectedSurgeonIds((prev) =>
-			prev.map((entry, i) => (i === index ? surgeonId : entry))
-		);
-	};
-
-	const handleRoleChange = (
-		index: number,
-		event: { target: { value: string | number } }
-	) => {
-		const value = event.target.value;
-		const roleId = value === "" ? null : Number(value);
-		setSelectedRoleIds((prev) => prev.map((entry, i) => (i === index ? roleId : entry)));
-	};
-
-	const handleNotesChange = (
-		index: number,
-		event: { target: { value: string } }
-	) => {
-		const value = event.target.value;
-		setNotes((prev) => prev.map((entry, i) => (i === index ? value : entry)));
-	};
+	}, [affiliation]);
 
 	const handleSubmit = () => {
-		const team = selectedSurgeonIds
-			.map((surgeonId, index) => {
-				const roleId = selectedRoleIds[index];
-				if (surgeonId === null || roleId === null) return null;
-				return {
-					doctorId: surgeonId,
-					roleId,
-					notes: notes[index] ?? "",
-				};
-			})
-			.filter((entry) => entry !== null);
+		if (!form) return;
 
-		const payload = {
-			surgeryId: id,
-			hospitalId: Number(affiliation),
+		const startAt = new Date(`${date}T${time}:00`);
+		const endAt = new Date(`${date}T${endTime}:00`);
+
+		if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) {
+			setError("A start date, start time and end time are required.");
+			return;
+		}
+
+		const body = {
+			title,
+			affiliationId: Number(affiliation),
 			departmentId: Number(department),
-			name: formData.metadata?.name,
-			date: formData.timeline?.date,
-			time: formData.timeline?.time,
-			status: formData.timeline?.status,
-			diagnosis: formData.patient?.diagnosis,
-			cpt: formData.medicalCodes?.cpt,
-			icd: formData.medicalCodes?.icd,
-			comorbidity: formData.patient?.comorbidity,
-			bmi: formData.patient?.bmi,
-			team,
+			procedureTypeId: form.procedureTypeId,
+			leadSurgeonId: form.leadSurgeonId,
+			scheduledStartAt: startAt.toISOString(),
+			scheduledEndAt: endAt.toISOString(),
+			totalSlots: Number(totalSlots) || 1,
+			cptCode: cpt,
+			icdCode: icd,
+			estimatedBloodLossMl: form.estimatedBloodLossMl,
+			bloodProductsUsed: form.bloodProductsUsed,
+			patientReferenceCode: form.patientReferenceCode,
+			patientBmi: bmi ? Number(bmi) : null,
+			patientComorbidities: comorbidities
+				.split(",")
+				.map((entry) => entry.trim())
+				.filter((entry) => entry.length > 0),
+			primaryDiagnosis: diagnosis || null,
+			// Equipment is not edited on this screen; the whole set goes back unchanged.
+			equipment: (form.equipment ?? []).map((entry) => ({
+				surgicalEquipmentId: entry.surgicalEquipmentId,
+				quantity: entry.quantity,
+			})),
+			// The xmin the form was read with: a stale value is a 409, never a silent overwrite.
+			rowVersion: form.rowVersion,
 		};
 
-		setLoading(true);
+		setSaving(true);
+		setError(null);
 		axiosClient
-			.put("/surgery", payload)
+			.put(`/surgeries/${id}`, body, { withCredentials: true })
 			.then(() => {
 				setRedirect(true);
 			})
@@ -348,7 +262,7 @@ export default function EditSurgery() {
 				setError(getApiMessage(caught, "The surgery could not be saved."));
 			})
 			.finally(() => {
-				setLoading(false);
+				setSaving(false);
 			});
 	};
 
@@ -373,298 +287,251 @@ export default function EditSurgery() {
 				</Alert>
 			)}
 
-			<Grid2 container spacing={2}>
-				<Grid2 size={6}>
-					<TextField
-						label="Surgery Name"
-						fullWidth
-						variant="standard"
-						value={formData.metadata?.name ?? ""}
-						onChange={(event) => handleChange("metadata.name", event.target.value)}
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-						<InputLabel id="department-select-label">Departments</InputLabel>
-						<Select<string | number>
-							labelId="department-select-label"
-							id="department-select"
-							value={department ?? ""}
-							onChange={handleDepartmentChange}
-							label="Department">
-							<MenuItem value="" disabled>
-								<em>Select Department</em>
-							</MenuItem>
-							{departmentData.map((entry) => (
-								<MenuItem key={entry.id} value={entry.id}>
-									{entry.name}
-								</MenuItem>
-							))}
-						</Select>
-					</FormControl>
-				</Grid2>
-				<Grid2 size={6}>
-					<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-						<InputLabel id="affiliation-select-label">Affiliations</InputLabel>
-						<Select<string | number>
-							labelId="affiliation-select-label"
-							id="affiliation-select"
-							value={affiliation ?? ""}
-							onChange={handleAffiliationChange}
-							label="Affiliation">
-							<MenuItem value="" disabled>
-								<em>Select Affiliation</em>
-							</MenuItem>
-							{affiliationData.map((entry) => (
-								<MenuItem key={entry.id} value={entry.id}>
-									{entry.name}
-								</MenuItem>
-							))}
-						</Select>
-					</FormControl>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="Lead Surgeon"
-						type="text"
-						variant="standard"
-						fullWidth
-						value={leadSurgeon ?? ""}
-						disabled
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="Date"
-						type="date"
-						variant="standard"
-						fullWidth
-						slotProps={{ inputLabel: { shrink: true } }}
-						value={formData.timeline?.date?.slice(0, 10) ?? ""}
-						onChange={(event) => handleChange("timeline.date", event.target.value)}
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="Time"
-						type="time"
-						fullWidth
-						variant="standard"
-						slotProps={{ inputLabel: { shrink: true } }}
-						value={formData.timeline?.time ?? ""}
-						onBlur={(event) => handleChange("timeline.time", event.target.value)}
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-						<InputLabel id="status-select-label">Status</InputLabel>
-						<Select
-							labelId="status-select-label"
-							id="status-select"
-							value={formData.timeline?.status ?? ""}
-							onChange={(event) =>
-								handleChange("timeline.status", event.target.value)
-							}
-							label="Status">
-							<MenuItem value={STATUS.COMPLETED}>{STATUS.COMPLETED}</MenuItem>
-							<MenuItem value={STATUS.ONGOING}>{STATUS.ONGOING}</MenuItem>
-							<MenuItem value={STATUS.CANCELLED}>{STATUS.CANCELLED}</MenuItem>
-						</Select>
-					</FormControl>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="Diagnosis"
-						fullWidth
-						variant="standard"
-						value={formData.patient?.diagnosis ?? ""}
-						onChange={(event) => handleChange("patient.diagnosis", event.target.value)}
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="CPT Code"
-						fullWidth
-						variant="standard"
-						value={formData.medicalCodes?.cpt ?? ""}
-						onChange={(event) => handleChange("medicalCodes.cpt", event.target.value)}
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="ICD Code"
-						variant="standard"
-						fullWidth
-						value={formData.medicalCodes?.icd ?? ""}
-						onChange={(event) => handleChange("medicalCodes.icd", event.target.value)}
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="comorbidity"
-						variant="standard"
-						fullWidth
-						value={
-							Array.isArray(formData.patient?.comorbidity)
-								? formData.patient.comorbidity.join(",")
-								: (formData.patient?.comorbidity ?? "")
-						}
-						onChange={(event) =>
-							handleChange("patient.comorbidity", event.target.value.split(","))
-						}
-					/>
-				</Grid2>
-				<Grid2 size={6}>
-					<TextField
-						label="bmi"
-						variant="standard"
-						fullWidth
-						value={formData.patient?.bmi ?? ""}
-						onChange={(event) => handleChange("patient.bmi", event.target.value)}
-					/>
-				</Grid2>
-			</Grid2>
-
-			<Box mt={4}>
-				<Typography variant="h6" gutterBottom>
-					Surgical Team
+			{!form ? (
+				<Typography variant="body2" color="textSecondary">
+					The surgery could not be loaded.
 				</Typography>
-				{(formData.team ?? []).length > 0 ? (
-					(formData.team ?? []).map((teamMember, index) => {
-						const doctor =
-							typeof teamMember.doctorId === "object" ? teamMember.doctorId : undefined;
-						const role =
-							typeof teamMember.roleId === "object" ? teamMember.roleId : undefined;
+			) : (
+				<>
+					<Grid2 container spacing={2}>
+						<Grid2 size={6}>
+							<TextField
+								label="Surgery Name"
+								fullWidth
+								variant="standard"
+								value={title}
+								onChange={(event) => setTitle(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<FormControl variant="standard" sx={{ minWidth: "100%" }}>
+								<InputLabel id="affiliation-select-label">Affiliations</InputLabel>
+								<Select<number | "">
+									labelId="affiliation-select-label"
+									id="affiliation-select"
+									value={affiliation}
+									onChange={(event) => {
+										setAffiliation(event.target.value as number | "");
+										setDepartment("");
+									}}
+									label="Affiliation">
+									<MenuItem value="" disabled>
+										<em>Select Affiliation</em>
+									</MenuItem>
+									{affiliationData.map((entry) => (
+										<MenuItem key={entry.id} value={entry.id}>
+											{entry.name}
+										</MenuItem>
+									))}
+								</Select>
+							</FormControl>
+						</Grid2>
+						<Grid2 size={6}>
+							<FormControl variant="standard" sx={{ minWidth: "100%" }}>
+								<InputLabel id="department-select-label">Departments</InputLabel>
+								<Select<number | "">
+									labelId="department-select-label"
+									id="department-select"
+									value={department}
+									onChange={(event) => setDepartment(event.target.value as number | "")}
+									label="Department">
+									<MenuItem value="" disabled>
+										<em>Select Department</em>
+									</MenuItem>
+									{departmentData.map((entry) => (
+										<MenuItem key={entry.id} value={entry.id}>
+											{entry.name}
+										</MenuItem>
+									))}
+								</Select>
+							</FormControl>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="Lead Surgeon"
+								type="text"
+								variant="standard"
+								fullWidth
+								value={detail?.leadSurgeonName ?? ""}
+								disabled
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="Date"
+								type="date"
+								variant="standard"
+								fullWidth
+								slotProps={{ inputLabel: { shrink: true } }}
+								value={date}
+								onChange={(event) => setDate(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="Time"
+								type="time"
+								fullWidth
+								variant="standard"
+								slotProps={{ inputLabel: { shrink: true } }}
+								value={time}
+								onChange={(event) => setTime(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="Estimated End Time"
+								type="time"
+								fullWidth
+								variant="standard"
+								slotProps={{ inputLabel: { shrink: true } }}
+								value={endTime}
+								onChange={(event) => setEndTime(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="Total Slots"
+								type="number"
+								fullWidth
+								variant="standard"
+								value={totalSlots}
+								onChange={(event) => setTotalSlots(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							{/* The status is not part of the update payload: a surgery completes by
+							    recording its outcome, and that lives on the details screen. */}
+							<TextField
+								label="Status"
+								type="text"
+								variant="standard"
+								fullWidth
+								value={detail?.status ?? ""}
+								helperText="Status changes through the outcome on the details screen."
+								disabled
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="Procedure Type"
+								type="text"
+								variant="standard"
+								fullWidth
+								value={detail?.procedureTypeName ?? ""}
+								disabled
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="Diagnosis"
+								fullWidth
+								variant="standard"
+								value={diagnosis}
+								onChange={(event) => setDiagnosis(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="CPT Code"
+								fullWidth
+								variant="standard"
+								value={cpt}
+								onChange={(event) => setCpt(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="ICD Code"
+								variant="standard"
+								fullWidth
+								value={icd}
+								onChange={(event) => setIcd(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="comorbidity"
+								variant="standard"
+								fullWidth
+								value={comorbidities}
+								onChange={(event) => setComorbidities(event.target.value)}
+							/>
+						</Grid2>
+						<Grid2 size={6}>
+							<TextField
+								label="bmi"
+								variant="standard"
+								fullWidth
+								value={bmi}
+								onChange={(event) => setBmi(event.target.value)}
+							/>
+						</Grid2>
+					</Grid2>
 
-						return (
-							<Box
-								key={index}
-								sx={{
-									width: "100%",
-									display: "flex",
-									flexDirection: "column",
-									gap: "1rem",
-								}}>
+					<Box mt={4}>
+						<Typography variant="h6" gutterBottom>
+							Surgical Team
+						</Typography>
+						{(detail?.team ?? []).length > 0 ? (
+							(detail?.team ?? []).map((teamMember) => (
 								<Box
+									key={teamMember.id}
 									sx={{
+										width: "100%",
 										display: "flex",
 										flexDirection: "row",
-										width: "50%",
 										gap: "1rem",
 									}}>
 									<TextField
 										label="Name"
 										fullWidth
 										variant="standard"
-										value={
-											teamMember.name ??
-											`Dr/ ${doctor?.firstName ?? ""} ${doctor?.lastName ?? ""}`.trim()
-										}
-										disabled
-									/>
-									<TextField
-										label="Hospital Role"
-										fullWidth
-										variant="standard"
-										value={teamMember.hospitalRole ?? doctor?.expertise ?? ""}
+										value={teamMember.doctorName}
 										disabled
 									/>
 									<TextField
 										label="Surgical Role"
 										fullWidth
 										variant="standard"
-										value={teamMember.surgicalRole ?? role?.name ?? ""}
+										value={teamMember.surgicalRoleName}
+										disabled
+									/>
+									<TextField
+										label="Participation"
+										fullWidth
+										variant="standard"
+										value={teamMember.participationStatus}
 										disabled
 									/>
 								</Box>
-							</Box>
-						);
-					})
-				) : (
-					<Typography variant="body2" color="textSecondary">
-						No surgical team members assigned.
-					</Typography>
-				)}
+							))
+						) : (
+							<Typography variant="body2" color="textSecondary">
+								No surgical team members assigned.
+							</Typography>
+						)}
 
-				<Typography sx={{ marginTop: "2rem" }} variant="h6" gutterBottom>
-					Recommended Staff
-				</Typography>
-				{Array.from({ length: Number(formData.slots ?? 0) }).map((_, index) => (
-					<Box
-						key={index}
-						sx={{
-							width: "100%",
-							display: "flex",
-							flexDirection: "column",
-							gap: "1rem",
-						}}>
-						<Box
-							sx={{
-								display: "flex",
-								flexDirection: "row",
-								width: "50%",
-								gap: "1rem",
-							}}>
-							<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-								<InputLabel id={`staff-select-label-${index}`}>
-									Recommended Staff
-								</InputLabel>
-								<Select
-									labelId={`staff-select-label-${index}`}
-									id={`staff-select-${index}`}
-									value={selectedSurgeonIds[index] ?? ""}
-									onChange={(event) => handleSurgeonChange(index, event)}
-									label="Recommended Staff">
-									<MenuItem value="">
-										<em>None</em>
-									</MenuItem>
-									{recommendedStaffData.map((surgeon) => (
-										<MenuItem key={surgeon.id} value={surgeon.id}>
-											{`${surgeon.firstName ?? ""} ${surgeon.lastName ?? ""}|${surgeon.expertise ?? ""}`}
-										</MenuItem>
-									))}
-								</Select>
-							</FormControl>
-
-							<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-								<InputLabel id={`role-select-label-${index}`}>Role</InputLabel>
-								<Select
-									labelId={`role-select-label-${index}`}
-									id={`role-select-${index}`}
-									value={selectedRoleIds[index] ?? ""}
-									onChange={(event) => handleRoleChange(index, event)}
-									label="Role">
-									<MenuItem value="">
-										<em>None</em>
-									</MenuItem>
-									{rolesData.map((role) => (
-										<MenuItem key={role.id} value={role.id}>
-											{role.name}
-										</MenuItem>
-									))}
-								</Select>
-							</FormControl>
-						</Box>
-
-						<FormControl variant="standard" sx={{ minWidth: "100%" }}>
-							<FormTextField
-								label="Notes"
-								value={notes[index] ?? ""}
-								onChange={(event) => handleNotesChange(index, event)}
-								multiline
-								rows={3}
-								variant="outlined"
-							/>
-						</FormControl>
+						{/* The team is filled by participation requests now: the trainee applies, the lead
+						    approves. The old per-slot Recommended Staff pickers wrote a team the .NET API
+						    has no endpoint for, so they are hidden rather than left drawing nothing. */}
+						<Typography sx={{ marginTop: "2rem" }} variant="body2" color="textSecondary">
+							Team members join by requesting a slot on this surgery and being approved by the
+							lead surgeon.
+						</Typography>
 					</Box>
-				))}
-			</Box>
 
-			<Box mt={4}>
-				<Button variant="contained" color="primary" onClick={handleSubmit}>
-					Submit
-				</Button>
-			</Box>
+					<Box mt={4}>
+						<Button
+							variant="contained"
+							color="primary"
+							onClick={handleSubmit}
+							disabled={saving}>
+							{saving ? "Saving..." : "Submit"}
+						</Button>
+					</Box>
+				</>
+			)}
 		</Paper>
 	);
 }
