@@ -305,6 +305,11 @@ replacing an answer a working screen depends on. Everything else in this row is 
 
 **7. Dashboard aggregates.** `GET /api/dashboard/counts` (doctors, consultants, affiliations), `GET /api/dashboard/success-rates` (outcomes per month from `SurgeryOutcome.Outcome`), `GET /api/dashboard/complication-trends` (complications unnested per month from `SurgeryOutcome.Complications`), all policy `admin.dashboard.view`. Done when: each returns real aggregates (an empty array is a valid answer with no data, and the cards already say so), and a seeded outcome changes the numbers. Verified by request sequence with a seeded surgery and outcome.
 
+*Delivered with one decision worth naming:* months are bucketed in the zone configured by `Dashboard:TimeZoneId`
+(default `Africa/Cairo`), not in UTC, because a case scheduled 1 January 00:30 in Cairo is stored as
+31 December 22:30 UTC and UTC bucketing files it under the previous year. An id this host cannot resolve
+stops startup rather than falling back silently.
+
 ### What this phase does not take on, and why
 
 The surgery flow: create (procedure type, department, schedule, team, equipment), list mine, open

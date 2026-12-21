@@ -6,39 +6,22 @@ using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
 using SurgeryManagementSystem.Core.IServices;
 using SurgeryManagementSystem.Shared.DTOs.Dashboard;
+using SurgeryManagementSystem.Shared.Settings;
 
 namespace SurgeryManagementSystem.Service.Services.DashboardServices;
 
-public class DashboardService(IUnitOfWork unitOfWork) : IDashboardService
+public class DashboardService(IUnitOfWork unitOfWork, DashboardSettings settings)
+    : IDashboardService
 {
+    private readonly DashboardSettings _settings = settings;
+
     /// <summary>
-    /// Months are calendar months where the surgeries happen, not in UTC: a case scheduled for
-    /// 1 January 00:30 in Cairo is stored as 31 December 22:30 UTC, and bucketing it in UTC would
-    /// file it under the wrong year. Falls back to UTC on a host without the zone database.
+    /// The month a case belongs to is the calendar month where it happens, not in UTC: a case
+    /// scheduled for 1 January 00:30 in Cairo is stored as 31 December 22:30 UTC, and bucketing it
+    /// in UTC would file it under the previous year. The zone is Dashboard:TimeZoneId.
     /// </summary>
-    private static readonly TimeZoneInfo BucketTimeZone = ResolveBucketTimeZone();
-
-    private static TimeZoneInfo ResolveBucketTimeZone()
-    {
-        foreach (string id in new[] { "Africa/Cairo", "Egypt Standard Time" })
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
-    }
-
-    private static DateTime BucketMonth(DateTimeOffset instant) =>
-        TimeZoneInfo.ConvertTime(instant, BucketTimeZone) is var local
+    private DateTime BucketMonth(DateTimeOffset instant) =>
+        TimeZoneInfo.ConvertTime(instant, _settings.TimeZone) is var local
             ? new DateTime(local.Year, local.Month, 1)
             : default;
 

@@ -204,6 +204,10 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHand
 
         var app = builder.Build();
 
+        // Resolved eagerly so a bad Dashboard:TimeZoneId stops startup instead of surfacing
+        // on the first dashboard request.
+        _ = app.Services.GetRequiredService<DashboardSettings>();
+
         await IdentitySeeder.SeedAsync(app.Services);
 
         app.UseExceptionHandler();

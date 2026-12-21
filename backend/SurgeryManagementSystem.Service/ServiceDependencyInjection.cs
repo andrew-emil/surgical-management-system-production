@@ -27,6 +27,7 @@ public static class ServiceDependencyInjection
         services.AddSingleton<JwtSettings>();
         services.AddSingleton<AccountLockoutSettings>();
         services.AddSingleton<EncryptionSettings>();
+        services.AddSingleton<DashboardSettings>();
         services.AddSingleton<CloudinarySettings>();
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddSingleton<IEncryptionService, AesEncryptionService>();
