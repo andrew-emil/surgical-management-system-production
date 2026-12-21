@@ -18,11 +18,11 @@ import axiosClient from "../../axiosClient";
 import { getApiMessage } from "../../types/errors";
 import { CountUp } from "../../components/ui/MotionPrimitives";
 
-/** The old Node API's dashboard counters. No .NET equivalent yet (see docs/PLAN.md section 10). */
+/** GET /api/dashboard/counts. The old Node shape (doctorsCount, affiliationCount, ...) is gone. */
 interface DashboardCounts {
-	doctorsCount?: number;
-	affiliationCount?: number;
-	consultantCount?: number;
+	doctors?: number;
+	consultants?: number;
+	affiliations?: number;
 }
 
 const DataCountCard = () => {
@@ -34,7 +34,7 @@ const DataCountCard = () => {
 		let active = true;
 
 		axiosClient
-			.get<DashboardCounts>("admin/dashboard/data-count")
+			.get<DashboardCounts>("/dashboard/counts")
 			.then(({ data }) => {
 				if (active) setDataCount(data);
 			})
@@ -90,17 +90,17 @@ const DataCountCard = () => {
 	const cardData = [
 		{
 			title: "Doctors",
-			count: dataCount.doctorsCount ?? 0,
+			count: dataCount.doctors ?? 0,
 			icon: <LocalHospitalIcon fontSize="large" sx={{ marginRight: 1 }} />,
 		},
 		{
 			title: "Affiliations",
-			count: dataCount.affiliationCount ?? 0,
+			count: dataCount.affiliations ?? 0,
 			icon: <BusinessIcon fontSize="large" sx={{ marginRight: 1 }} />,
 		},
 		{
 			title: "Consultants",
-			count: dataCount.consultantCount ?? 0,
+			count: dataCount.consultants ?? 0,
 			icon: <PeopleIcon fontSize="large" sx={{ marginRight: 1 }} />,
 		},
 	];
