@@ -24,35 +24,98 @@ import Stepper from "@mui/material/Stepper";
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 import { FormContainer, FormTextField } from "../../components/StyledComponents";
 
 const steps = ["Surgery Details", "Surgery Team", "Review Surgery"];
 
-// eslint-disable-next-line react/prop-types
-function StepOne({ payload, setPayload, onComplete }) {
-	const nameRef = useRef();
-	const slotRef = useRef();
-	const dateRef = useRef();
-	const timeRef = useRef();
-	const estimatedEndTimeRef = useRef();
-	const cptCodeRef = useRef();
-	const icdCodeRef = useRef();
-	const patientBmiRef = useRef();
-	const patientComorbidityRef = useRef();
-	const patientDiagnosisRef = useRef();
+/**
+ * The surgery wizard's own payload: the shape the old Node API accepted, field by field. It is
+ * replaced when the .NET surgery endpoints land (docs/PLAN.md section 11).
+ */
+interface TeamMemberInput {
+	doctorId: number | string;
+	roleId: number | string;
+	notes: string;
+}
 
-	const [err, setErr] = useState(null);
-	const [msg, setMsg] = useState(null);
+interface SurgeryPayload {
+	name?: string;
+	slots?: string;
+	date?: string;
+	time?: string;
+	estimatedEndTime?: string;
+	cptCode?: string;
+	icdCode?: string;
+	patientBmi?: string;
+	patientComorbidity?: string[];
+	patientDiagnosis?: string;
+	affiliation?: number | string | null;
+	department?: number | string;
+	procedure?: number | string | number[];
+	equipment?: number[];
+	leadSurgeon?: number | string | null;
+	procedureTypeId?: number | string | number[];
+	hospitalId?: number | string;
+	departmentId?: number | string;
+	doctorsTeam?: TeamMemberInput[];
+	surgeryEquipments?: number[];
+}
+
+/** A row from one of the lookup endpoints (affiliations, departments, equipment, roles). */
+interface LookupRow {
+	id: number;
+	name?: string;
+	equipment_name?: string;
+	category?: string;
+	surgicalRole?: string;
+	[key: string]: unknown;
+}
+
+/** A doctor the scheduling endpoint recommends for a slot. */
+interface RecommendedStaffRow {
+	id: number;
+	name?: string;
+	firstName?: string;
+	lastName?: string;
+	surgicalRole?: string;
+	[key: string]: unknown;
+}
+
+interface StepProps {
+	payload: SurgeryPayload;
+	setPayload: React.Dispatch<React.SetStateAction<SurgeryPayload>>;
+	onComplete: () => void;
+}
+
+/** The value of a text input, or "" before it mounts. */
+const valueOf = (ref: React.RefObject<HTMLInputElement | null>): string =>
+	ref.current?.value ?? "";
+
+function StepOne({ payload, setPayload, onComplete }: StepProps) {
+	const nameRef = useRef<HTMLInputElement | null>(null);
+	const slotRef = useRef<HTMLInputElement | null>(null);
+	const dateRef = useRef<HTMLInputElement | null>(null);
+	const timeRef = useRef<HTMLInputElement | null>(null);
+	const estimatedEndTimeRef = useRef<HTMLInputElement | null>(null);
+	const cptCodeRef = useRef<HTMLInputElement | null>(null);
+	const icdCodeRef = useRef<HTMLInputElement | null>(null);
+	const patientBmiRef = useRef<HTMLInputElement | null>(null);
+	const patientComorbidityRef = useRef<HTMLInputElement | null>(null);
+	const patientDiagnosisRef = useRef<HTMLInputElement | null>(null);
+
+	const [err, setErr] = useState<Record<string, string> | null>(null);
+	const [msg] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
-	const [affiliation, setAffiliation] = useState(null);
-	const [department, setDepartment] = useState("");
-	const [equipment, setEquipment] = useState([]);
-	const [procedure, setProcedure] = useState([]);
-	const [affiliationData, setAffiliationData] = useState([]);
-	const [patientComorbidityData, setPatientComorbidityData] = useState([]);
-	const [procedureTypeData, setProcedureTypeData] = useState([]);
-	const [departmentData, setDepartmentData] = useState([]);
-	const [equipmentData, setEquipmentData] = useState([]);
+	const [affiliation, setAffiliation] = useState<number | string | null>(null);
+	const [department, setDepartment] = useState<number | string>("");
+	const [equipment, setEquipment] = useState<number[]>([]);
+	const [procedure, setProcedure] = useState<number | string | number[]>([]);
+	const [affiliationData, setAffiliationData] = useState<LookupRow[]>([]);
+	const [patientComorbidityData, setPatientComorbidityData] = useState<string[]>([]);
+	const [procedureTypeData, setProcedureTypeData] = useState<LookupRow[]>([]);
+	const [departmentData, setDepartmentData] = useState<LookupRow[]>([]);
+	const [equipmentData, setEquipmentData] = useState<LookupRow[]>([]);
 
 	useEffect(() => {
 		setLoading(true);
@@ -62,7 +125,7 @@ function StepOne({ payload, setPayload, onComplete }) {
 				setAffiliationData(data.affiliations);
 				setLoading(false);
 			})
-			.catch((err) => {});
+			.catch(() => {});
 	}, []);
 	useEffect(() => {
 		setLoading(true);
@@ -72,7 +135,7 @@ function StepOne({ payload, setPayload, onComplete }) {
 				setEquipmentData(data.equipments);
 				setLoading(false);
 			})
-			.catch((err) => {});
+			.catch(() => {});
 	}, []);
 	useEffect(() => {
 		setLoading(true);
@@ -82,7 +145,7 @@ function StepOne({ payload, setPayload, onComplete }) {
 				setProcedureTypeData(data);
 				setLoading(false);
 			})
-			.catch((err) => {});
+			.catch(() => {});
 	}, []);
 
 	useEffect(() => {
@@ -92,7 +155,7 @@ function StepOne({ payload, setPayload, onComplete }) {
 				.then(({ data }) => {
 					setDepartmentData(data.departments);
 				})
-				.catch((err) => {});
+				.catch(() => {});
 		}
 	}, [affiliation]);
 
@@ -105,15 +168,15 @@ function StepOne({ payload, setPayload, onComplete }) {
 	}
 
 	const validateFields = () => {
-		const newErrors = {};
-		if (!nameRef.current.value) newErrors.name = "Name is required";
-		if (!slotRef.current.value) newErrors.slots = "Slots are required";
-		if (!dateRef.current.value) newErrors.date = "Date is required";
-		if (!timeRef.current.value) newErrors.time = "Time is required";
-		if (!estimatedEndTimeRef.current.value)
+		const newErrors: Record<string, string> = {};
+		if (!valueOf(nameRef)) newErrors.name = "Name is required";
+		if (!valueOf(slotRef)) newErrors.slots = "Slots are required";
+		if (!valueOf(dateRef)) newErrors.date = "Date is required";
+		if (!valueOf(timeRef)) newErrors.time = "Time is required";
+		if (!valueOf(estimatedEndTimeRef))
 			newErrors.estimatedEndTime = "Estimated end time is required";
-		if (!cptCodeRef.current.value) newErrors.cptCode = "CPT Code is required";
-		if (!icdCodeRef.current.value) newErrors.icdCode = "ICD Code is required";
+		if (!valueOf(cptCodeRef)) newErrors.cptCode = "CPT Code is required";
+		if (!valueOf(icdCodeRef)) newErrors.icdCode = "ICD Code is required";
 		if (!affiliation) newErrors.affiliation = "Affiliation is required";
 		if (!department) newErrors.department = "Department is required";
 		if (!procedure) newErrors.procedure = "Procedure is required";
@@ -127,15 +190,15 @@ function StepOne({ payload, setPayload, onComplete }) {
 
 		setPayload({
 			...payload,
-			name: nameRef.current.value,
-			slots: slotRef.current.value,
-			date: dateRef.current.value,
-			time: timeRef.current.value,
-			estimatedEndTime: estimatedEndTimeRef.current.value,
-			cptCode: cptCodeRef.current.value,
-			icdCode: icdCodeRef.current.value,
-			patientBmi: patientBmiRef.current.value,
-			patientDiagnosis: patientDiagnosisRef.current.value,
+			name: valueOf(nameRef),
+			slots: valueOf(slotRef),
+			date: valueOf(dateRef),
+			time: valueOf(timeRef),
+			estimatedEndTime: valueOf(estimatedEndTimeRef),
+			cptCode: valueOf(cptCodeRef),
+			icdCode: valueOf(icdCodeRef),
+			patientBmi: valueOf(patientBmiRef),
+			patientDiagnosis: valueOf(patientDiagnosisRef),
 			patientComorbidity: patientComorbidityData,
 			affiliation,
 			department,
@@ -145,31 +208,37 @@ function StepOne({ payload, setPayload, onComplete }) {
 		onComplete();
 	};
 
-	const handleAffiliationChange = (event) => {
+	const handleAffiliationChange = (event: {
+		target: { value: string | number };
+	}) => {
 		setAffiliation(event.target.value);
 	};
-	const handleDepartmentChange = (event) => {
+	const handleDepartmentChange = (event: {
+		target: { value: string | number };
+	}) => {
 		setDepartment(event.target.value);
 	};
-	const handleProcedureChange = (event) => {
+	const handleProcedureChange = (event: {
+		target: { value: string | number | number[] };
+	}) => {
 		setProcedure(event.target.value);
 	};
-	const handleEquipmentChange = (event) => {
+	const handleEquipmentChange = (event: { target: { value: string | number[] } }) => {
 		const {
 			target: { value },
 		} = event;
 
 		const parsed =
 			typeof value === "string"
-				? value.split(",").map((v) => parseInt(v))
-				: value.map((v) => parseInt(v));
+				? value.split(",").map((entry) => Number.parseInt(entry, 10))
+				: value.map((entry) => Number.parseInt(String(entry), 10));
 
 		setEquipment(parsed);
 	};
 
-	const handlePatientComorbidityChange = (ev) => {
+	const handlePatientComorbidityChange = (ev: { preventDefault: () => void }) => {
 		ev.preventDefault();
-		const comorbidityArray = patientComorbidityRef.current.value.split(",");
+		const comorbidityArray = valueOf(patientComorbidityRef).split(",");
 		setPatientComorbidityData(comorbidityArray);
 	};
 
@@ -266,10 +335,10 @@ function StepOne({ payload, setPayload, onComplete }) {
 							<InputLabel id="demo-simple-select-standard-label">
 								Affiliations
 							</InputLabel>
-							<Select
+							<Select<string | number>
 								labelId="demo-simple-select-standard-label"
 								id="demo-simple-select-standard"
-								value={affiliation}
+								value={affiliation ?? ""}
 								onChange={handleAffiliationChange}
 								label="Affiliation">
 								<MenuItem value="">
@@ -315,7 +384,7 @@ function StepOne({ payload, setPayload, onComplete }) {
 							<InputLabel id="demo-simple-select-standard-label">
 								Procedure Type
 							</InputLabel>
-							<Select
+							<Select<string | number | number[]>
 								labelId="demo-simple-select-standard-label"
 								id="demo-simple-select-standard"
 								value={procedure}
@@ -360,7 +429,7 @@ function StepOne({ payload, setPayload, onComplete }) {
 									equipmentData.map((eq) => (
 										<MenuItem key={eq.id} value={eq.id}>
 											<Checkbox
-												checked={equipment.includes(eq.equipment_name)}
+												checked={equipment.includes(eq.id)}
 											/>
 											<ListItemText primary={eq.equipment_name} />
 										</MenuItem>
@@ -403,18 +472,17 @@ function StepOne({ payload, setPayload, onComplete }) {
 	);
 }
 
-// eslint-disable-next-line react/prop-types
-function StepTwo({ payload, setPayload, onComplete }) {
-	const [err, setErr] = useState(null);
+function StepTwo({ payload, setPayload, onComplete }: StepProps) {
+	const [err, setErr] = useState<Record<string, string> | null>(null);
 	const [loading, setLoading] = useState(false);
-	const [leadSurgeon, setLeadSurgeon] = useState(null);
-	const [recommendedStaffData, setRecommendedStaffData] = useState([]);
-	const [rolesData, setRolesData] = useState([]);
+	const [leadSurgeon, setLeadSurgeon] = useState<number | string | null>(null);
+	const [recommendedStaffData, setRecommendedStaffData] = useState<RecommendedStaffRow[]>([]);
+	const [rolesData, setRolesData] = useState<LookupRow[]>([]);
 
 	// Maintain separate state for each selected staff, role, and notes
-	const [selectedSurgeons, setSelectedSurgeons] = useState([]);
-	const [selectedRoles, setSelectedRoles] = useState([]);
-	const [notes, setNotes] = useState([]); // New state for notes
+	const [selectedSurgeons, setSelectedSurgeons] = useState<Array<number | string>>([]);
+	const [selectedRoles, setSelectedRoles] = useState<Array<number | string>>([]);
+	const [notes, setNotes] = useState<string[]>([]); // New state for notes
 
 	useEffect(() => {
 		setLoading(true);
@@ -433,8 +501,8 @@ function StepTwo({ payload, setPayload, onComplete }) {
 				setRecommendedStaffData(data.recommendedStaff);
 				setLoading(false);
 			})
-			.catch((err) => {
-				setErr(err.response.message);
+			.catch((caught: unknown) => {
+				setErr({ general: getApiMessage(caught, "The surgery could not be created.") });
 			});
 	}, []);
 
@@ -446,7 +514,7 @@ function StepTwo({ payload, setPayload, onComplete }) {
 				setRolesData(data);
 				setLoading(false);
 			})
-			.catch((err) => {});
+			.catch(() => {});
 	}, []);
 
 	if (loading) {
@@ -457,26 +525,35 @@ function StepTwo({ payload, setPayload, onComplete }) {
 		);
 	}
 
-	const handleSurgeonChange = (index, event) => {
+	const handleSurgeonChange = (
+		index: number,
+		event: { target: { value: string | number } }
+	) => {
 		const newSurgeons = [...selectedSurgeons];
 		newSurgeons[index] = event.target.value;
 		setSelectedSurgeons(newSurgeons);
 	};
 
-	const handleRoleChange = (index, event) => {
+	const handleRoleChange = (
+		index: number,
+		event: { target: { value: string | number } }
+	) => {
 		const newRoles = [...selectedRoles];
 		newRoles[index] = event.target.value;
 		setSelectedRoles(newRoles);
 	};
 
-	const handleNotesChange = (index, event) => {
+	const handleNotesChange = (
+		index: number,
+		event: { target: { value: string } }
+	) => {
 		const newNotes = [...notes];
 		newNotes[index] = event.target.value; // Update the specific index for notes
 		setNotes(newNotes);
 	};
 
 	const validateFields = () => {
-		const newErrors = {};
+		const newErrors: Record<string, string> = {};
 		if (!leadSurgeon) newErrors.name = "Name is required";
 		setErr(newErrors);
 		return Object.keys(newErrors).length === 0;
@@ -500,20 +577,20 @@ function StepTwo({ payload, setPayload, onComplete }) {
 
 		setPayload({
 			...payload,
-			hospitalId: payload.affiliation,
+			hospitalId: payload.affiliation ?? undefined,
 			departmentId: payload.department,
 			name: payload.name,
 			leadSurgeon: leadSurgeon,
 			procedureTypeId: payload.procedure,
 			doctorsTeam: team,
-			slots: parseInt(payload.slots),
+			slots: payload.slots ?? "",
 			date: payload.date,
 			time: payload.time,
 			estimatedEndTime: payload.estimatedEndTime,
 			surgeryEquipments: payload.equipment,
 			cptCode: payload.cptCode,
 			icdCode: payload.icdCode,
-			patientBmi: parseInt(payload.patientBmi),
+			patientBmi: payload.patientBmi ?? "",
 			patientComorbidity: payload.patientComorbidity,
 			patientDiagnosis: payload.patientDiagnosis,
 		});
@@ -573,7 +650,7 @@ function StepTwo({ payload, setPayload, onComplete }) {
 							gap: "1rem",
 							width: "calc(100% - 1rem)",
 						}}>
-						{Array.from({ length: payload["slots"] }).map((_, index) => (
+						{Array.from({ length: Number(payload.slots ?? 0) }).map((_, index) => (
 							<Box
 								key={index}
 								sx={{
@@ -660,9 +737,9 @@ function StepTwo({ payload, setPayload, onComplete }) {
 	);
 }
 
-function StepThree({ payload }) {
+function StepThree({ payload }: { payload: SurgeryPayload }) {
 	const [loading, setLoading] = useState(false);
-	const [err, setErr] = useState(null);
+	const [err, setErr] = useState<Record<string, string> | null>(null);
 	const [redirect, setRedirect] = useState(false);
 	const {
 		name,
@@ -687,11 +764,11 @@ function StepThree({ payload }) {
 		setLoading(true);
 		axiosClient
 			.post("/surgery", payload, { withCredentials: true })
-			.then(({ data }) => {
+			.then(() => {
 				setRedirect(true);
 			})
-			.catch((err) => {
-				setErr(err.response.message);
+			.catch((caught: unknown) => {
+				setErr({ general: getApiMessage(caught, "The surgery could not be created.") });
 			})
 			.finally(() => {
 				setLoading(false);
@@ -781,7 +858,7 @@ function StepThree({ payload }) {
 					<Typography variant="h6">Doctors Team</Typography>
 					<Divider sx={{ mb: 2 }} />
 					<List>
-						{doctorsTeam.map((member, index) => (
+						{(doctorsTeam ?? []).map((member, index) => (
 							<ListItem key={index} alignItems="flex-start">
 								<ListItemText
 									primary={`Doctor ID: ${member.doctorId}`}
@@ -806,7 +883,7 @@ function StepThree({ payload }) {
 					<Typography variant="h6">Surgery Equipments</Typography>
 					<Divider sx={{ mb: 2 }} />
 					<List>
-						{surgeryEquipments.map((item, index) => (
+						{(surgeryEquipments ?? []).map((item, index) => (
 							<ListItem key={index}>
 								<ListItemText primary={item} />
 							</ListItem>
@@ -840,7 +917,7 @@ function StepThree({ payload }) {
 								<strong>Patient Comorbidities:</strong>
 							</Typography>
 							<List dense>
-								{patientComorbidity.map((com, index) => (
+								{(patientComorbidity ?? []).map((com, index) => (
 									<ListItem key={index}>
 										<ListItemText primary={com} />
 									</ListItem>
@@ -890,7 +967,7 @@ export default function HorizontalNonLinearStepper() {
 	const handleNext = () => {
 		const newActiveStep =
 			isLastStep() && !allStepsCompleted()
-				? steps.findIndex((step, i) => !(i in completed))
+				? steps.findIndex((_step, i) => !(i in completed))
 				: activeStep + 1;
 		setActiveStep(newActiveStep);
 	};
@@ -899,7 +976,7 @@ export default function HorizontalNonLinearStepper() {
 		setActiveStep(activeStep - 1);
 	};
 
-	const handleStep = (step) => () => {
+	const handleStep = (step: number) => () => {
 		setActiveStep(step);
 	};
 
