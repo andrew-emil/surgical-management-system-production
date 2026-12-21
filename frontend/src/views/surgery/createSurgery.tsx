@@ -584,11 +584,7 @@ function StepTwo({ payload, setPayload, onComplete }: StepProps) {
 								</MenuItem>
 								{recommendedStaffData.map((Surgeon) => (
 									<MenuItem key={Surgeon.id} value={Surgeon.id}>
-										{Surgeon.firstName +
-											" " +
-											Surgeon.lastName +
-											"|" +
-											Surgeon.expertise}
+										{`${Surgeon.firstName ?? ""} ${Surgeon.lastName ?? ""}`.trim()}
 									</MenuItem>
 								))}
 							</Select>

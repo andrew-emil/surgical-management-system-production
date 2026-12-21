@@ -7,7 +7,7 @@ import {
 	Person,
 } from "@mui/icons-material";
 import {
-	Avatar,
+	Alert,
 	Box,
 	Chip,
 	Container,
@@ -18,31 +18,63 @@ import {
 	ListItemText,
 	Paper,
 	Stack,
-	Tooltip,
 	Typography,
 } from "@mui/material";
 import { useState } from "react";
 import { useLoaderData } from "react-router-dom";
 
 import RatingsSection from "./../../components/surgery/RatingSection";
-import { useStateContext } from "../../context/contextprovider";
-import { convertImage } from "../../utils/convertImage";
 
-/**
- * The surgery payload the old Node API returned (metadata / timeline / patient / outcomes).
- * It is what the loader gives this page today; the .NET surgery read model replaces it in the
- * phase that builds those endpoints (docs/PLAN.md section 10).
- */
-interface SurgeryEquipmentRow {
+/** GET /api/surgeries/{id}, the shape the details screen draws. */
+interface SurgeryDetailDto {
 	id: string;
-	equipment_name?: string;
-	photo?: { data?: ArrayBuffer } | null;
-}
-
-interface TeamMemberRow {
-	id: string;
-	name?: string;
-	surgicalRole?: string;
+	title: string;
+	status: string;
+	scheduledStartAt: string;
+	scheduledEndAt: string;
+	affiliationId: number;
+	affiliationName: string;
+	departmentId: number;
+	departmentName: string;
+	procedureTypeId: number;
+	procedureTypeName: string;
+	leadSurgeonId: string;
+	leadSurgeonName: string;
+	cptCode: string;
+	icdCode: string;
+	estimatedBloodLossMl: number | null;
+	bloodProductsUsed: string | null;
+	patientReferenceCode: string | null;
+	patientBmi: number | null;
+	patientComorbidities: string[];
+	primaryDiagnosis: string | null;
+	totalSlots: number;
+	approvedTeamCount: number;
+	openSlotsCount: number;
+	averageRating: number;
+	ratingCount: number;
+	team: Array<{
+		id: string;
+		doctorId: string;
+		doctorName: string;
+		surgicalRoleName: string;
+		participationStatus: string;
+		joinedAt: string;
+	}>;
+	outcome: {
+		surgicalTimeMinutes: number;
+		outcome: string;
+		dischargeStatus: string;
+		dischargedAt: string | null;
+		complications: string[];
+		complicationNotes: string | null;
+		caseNotes: string | null;
+		recordedByName: string;
+		updatedAt: string;
+	} | null;
+	equipment: Array<{ surgicalEquipmentId: number; name: string; quantity: number }>;
+	pendingRequestCount: number;
+	rowVersion: number;
 }
 
 interface RatingBreakdownRow {
@@ -51,49 +83,50 @@ interface RatingBreakdownRow {
 	[key: string]: unknown;
 }
 
-interface SurgeryDetailsPayload {
-	metadata: {
-		id?: string;
-		name?: string;
-		hospital?: string;
-		department?: string;
-		leadSurgeon?: string;
-		surgeryEquipments?: SurgeryEquipmentRow[];
-	};
-	timeline: { status?: string; date?: string; time?: string };
-	medicalCodes?: { cpt?: string; icd?: string };
-	team?: TeamMemberRow[];
-	patient?: { bmi?: string | number; comorbidity?: string[]; diagnosis?: string };
-	outcomes?: { duration?: string | number; dischargeStatus?: string; result?: string };
-	ratings?: { average?: number | null; count?: number; breakdown?: RatingBreakdownRow[] };
-}
+const formatDateTime = (iso: string) => {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return "-";
+	return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], {
+		hour: "2-digit",
+		minute: "2-digit",
+	})}`;
+};
 
 const SurgeryDetails = () => {
-	const surgeryData = useLoaderData() as SurgeryDetailsPayload;
-	const { token } = useStateContext();
-	const [ratings, setRatings] = useState(surgeryData.ratings);
+	const surgeryData = useLoaderData() as SurgeryDetailDto;
+	const [ratings, setRatings] = useState({
+		average: surgeryData.averageRating,
+		count: surgeryData.ratingCount,
+		breakdown: [] as RatingBreakdownRow[],
+	});
 
 	const updateRatingsState = (updatedBreakdown: RatingBreakdownRow[]) => {
 		const totalStars = updatedBreakdown.reduce((sum, review) => sum + review.stars, 0);
 		const count = updatedBreakdown.length;
-		const average = count > 0 ? totalStars / count : 0;
 		setRatings({
-			...ratings,
-			breakdown: updatedBreakdown,
-			average,
+			average: count > 0 ? totalStars / count : 0,
 			count,
+			breakdown: updatedBreakdown,
 		});
 	};
+
+	if (!surgeryData?.id) {
+		return (
+			<Container sx={{ py: 4 }}>
+				<Alert severity="error">This surgery could not be loaded.</Alert>
+			</Container>
+		);
+	}
 
 	return (
 		<Container>
 			<Paper elevation={3} sx={{ padding: 3, margin: 2 }}>
 				<Typography variant="h5" gutterBottom>
-					{surgeryData.metadata.name}
+					{surgeryData.title}
 					<Chip
 						icon={<CheckCircle />}
-						label={surgeryData.timeline.status}
-						color="success"
+						label={surgeryData.status}
+						color={surgeryData.status === "Completed" ? "success" : "primary"}
 						sx={{ ml: 2 }}
 					/>
 				</Typography>
@@ -102,14 +135,20 @@ const SurgeryDetails = () => {
 					<Grid2 container spacing={3}>
 						<Grid2 size={{ md: 6 }}>
 							<Typography variant="subtitle1" gutterBottom>
-								<strong>Hospital:</strong> {surgeryData.metadata.hospital}
+								<strong>Hospital:</strong> {surgeryData.affiliationName}
 							</Typography>
 							<Typography variant="subtitle1" gutterBottom>
-								<strong>Department:</strong> {surgeryData.metadata.department}
+								<strong>Department:</strong> {surgeryData.departmentName}
 							</Typography>
 							<Typography variant="subtitle1" gutterBottom>
-								<strong>Lead Surgeon:</strong> Dr.{" "}
-								{surgeryData.metadata.leadSurgeon}
+								<strong>Procedure:</strong> {surgeryData.procedureTypeName}
+							</Typography>
+							<Typography variant="subtitle1" gutterBottom>
+								<strong>Lead Surgeon:</strong> {surgeryData.leadSurgeonName}
+							</Typography>
+							<Typography variant="subtitle1" gutterBottom>
+								<strong>Slots:</strong> {surgeryData.approvedTeamCount} approved,{" "}
+								{surgeryData.openSlotsCount} open of {surgeryData.totalSlots}
 							</Typography>
 						</Grid2>
 						<Grid2 size={{ md: 6 }}>
@@ -118,49 +157,19 @@ const SurgeryDetails = () => {
 							</Typography>
 							<Stack direction="row" spacing={1}>
 								<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
-									{(surgeryData.metadata.surgeryEquipments ?? []).map(
-										(equipment) => (
-											<Tooltip
-												key={equipment.id}
-												title={equipment.equipment_name}
-												arrow>
-												<Chip
-													sx={{
-														height: 60,
-														borderRadius: 1,
-														borderColor: "divider",
-														"& .MuiChip-avatar": {
-															width: 48,
-															height: 48,
-															bgcolor: "primary.light",
-														},
-													}}
-													avatar={
-														<Avatar
-															src={
-																equipment.photo?.data
-																	? convertImage(equipment.photo.data)
-																	: undefined
-															}>
-															<MedicalServices />
-														</Avatar>
-													}
-													label={
-														<Box
-															sx={{
-																maxWidth: 120,
-																whiteSpace: "nowrap",
-																overflow: "hidden",
-																textOverflow: "ellipsis",
-															}}>
-															{equipment.equipment_name}
-														</Box>
-													}
-													variant="outlined"
-												/>
-											</Tooltip>
-										)
+									{surgeryData.equipment.length === 0 && (
+										<Typography variant="body2" color="text.secondary">
+											None assigned.
+										</Typography>
 									)}
+									{surgeryData.equipment.map((equipment) => (
+										<Chip
+											key={equipment.surgicalEquipmentId}
+											icon={<MedicalServices />}
+											label={`${equipment.name} x${equipment.quantity}`}
+											variant="outlined"
+										/>
+									))}
 								</Box>
 							</Stack>
 						</Grid2>
@@ -177,19 +186,18 @@ const SurgeryDetails = () => {
 					<Grid2 container spacing={3}>
 						<Grid2 size={4}>
 							<Typography>
-								<strong>Date:</strong>{" "}
-								{surgeryData.timeline.date?.split("T")[0] ?? "-"}
+								<strong>Starts:</strong> {formatDateTime(surgeryData.scheduledStartAt)}
 							</Typography>
 						</Grid2>
 						<Grid2 size={4}>
 							<Typography>
-								<strong>Time:</strong> {surgeryData.timeline.time ?? "-"}
+								<strong>Ends:</strong> {formatDateTime(surgeryData.scheduledEndAt)}
 							</Typography>
 						</Grid2>
 						<Grid2 size={4}>
 							<Typography>
-								<strong>Duration:</strong> {surgeryData.outcomes?.duration ?? "-"}{" "}
-								mins
+								<strong>Duration:</strong>{" "}
+								{surgeryData.outcome?.surgicalTimeMinutes ?? "-"} mins
 							</Typography>
 						</Grid2>
 					</Grid2>
@@ -205,12 +213,12 @@ const SurgeryDetails = () => {
 					<Grid2 container spacing={3}>
 						<Grid2 size={6}>
 							<Typography>
-								<strong>CPT:</strong> {surgeryData.medicalCodes?.cpt ?? "-"}
+								<strong>CPT:</strong> {surgeryData.cptCode || "-"}
 							</Typography>
 						</Grid2>
 						<Grid2 size={6}>
 							<Typography>
-								<strong>ICD:</strong> {surgeryData.medicalCodes?.icd ?? "-"}
+								<strong>ICD:</strong> {surgeryData.icdCode || "-"}
 							</Typography>
 						</Grid2>
 					</Grid2>
@@ -224,11 +232,19 @@ const SurgeryDetails = () => {
 						Surgical Team
 					</Typography>
 					<List dense>
-						{(surgeryData.team ?? []).map((member) => (
+						{surgeryData.team.length === 0 && (
+							<Typography variant="body2" color="text.secondary">
+								No team members yet.{" "}
+								{surgeryData.pendingRequestCount > 0
+									? `${surgeryData.pendingRequestCount} request(s) pending.`
+									: ""}
+							</Typography>
+						)}
+						{surgeryData.team.map((member) => (
 							<ListItem key={member.id}>
 								<ListItemText
-									primary={member.name}
-									secondary={member.surgicalRole}
+									primary={member.doctorName}
+									secondary={`${member.surgicalRoleName} - ${member.participationStatus}`}
 								/>
 							</ListItem>
 						))}
@@ -245,26 +261,25 @@ const SurgeryDetails = () => {
 					<Grid2 container spacing={3}>
 						<Grid2 size={4}>
 							<Typography>
-								<strong>BMI:</strong> {surgeryData.patient?.bmi ?? "-"}
+								<strong>BMI:</strong> {surgeryData.patientBmi ?? "-"}
 							</Typography>
 							<Typography>
 								<strong>Comorbidity:</strong>{" "}
-								{(surgeryData.patient?.comorbidity ?? []).join(", ")}
+								{surgeryData.patientComorbidities.join(", ") || "-"}
 							</Typography>
 						</Grid2>
 						<Grid2 size={4}>
 							<Typography>
-								<strong>Diagnosis:</strong>{" "}
-								{surgeryData.patient?.diagnosis ?? "-"}
+								<strong>Diagnosis:</strong> {surgeryData.primaryDiagnosis ?? "-"}
 							</Typography>
 						</Grid2>
 						<Grid2 size={4}>
 							<Typography>
 								<strong>Discharge Status:</strong>{" "}
-								{surgeryData.outcomes?.dischargeStatus?.replace("_", " ") ?? "-"}
+								{surgeryData.outcome?.dischargeStatus?.replace("_", " ") ?? "-"}
 							</Typography>
 							<Typography>
-								<strong>Result:</strong> {surgeryData.outcomes?.result ?? "-"}
+								<strong>Result:</strong> {surgeryData.outcome?.outcome ?? "-"}
 							</Typography>
 						</Grid2>
 					</Grid2>
@@ -273,8 +288,16 @@ const SurgeryDetails = () => {
 				<Divider sx={{ my: 2 }} />
 
 				<RatingsSection
-					surgeryData={{ ...surgeryData, ratings }}
-					token={token}
+					surgeryData={{
+						id: surgeryData.id,
+						leadSurgeonId: surgeryData.leadSurgeonId,
+						team: surgeryData.team,
+						ratings: {
+							average: ratings.average,
+							count: ratings.count,
+							breakdown: ratings.breakdown,
+						},
+					}}
 					updateRatingsState={updateRatingsState}
 				/>
 			</Paper>

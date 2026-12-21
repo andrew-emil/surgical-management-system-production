@@ -34,7 +34,10 @@ interface RatingReview {
 /** The legacy surgery payload this section was built against. Rewired to the .NET DTOs in phase 3. */
 interface SurgeryRatingsData {
 	metadata?: { id?: string; leadSurgeonId?: string };
-	team?: Array<{ id?: string }>;
+	/** The .NET detail DTO carries the id and lead at the top level. */
+	id?: string;
+	leadSurgeonId?: string;
+	team?: Array<{ id?: string; doctorId?: string }>;
 	ratings?: {
 		average?: number | null;
 		count?: number;
@@ -45,11 +48,9 @@ interface SurgeryRatingsData {
 
 export default function RatingsSection({
 	surgeryData,
-	token,
 	updateRatingsState,
 }: {
 	surgeryData: SurgeryRatingsData;
-	token: string | null;
 	updateRatingsState: (ratings: RatingReview[]) => void;
 }) {
 	const [newRatingStars, setNewRatingStars] = useState(0);
@@ -64,12 +65,15 @@ export default function RatingsSection({
 	// version returned a promise, so `!isAuthorizedToRate` was always false and everyone could rate.
 	const { user } = useStateContext();
 	const currentUserId = user?.id ?? null;
+	const leadSurgeonId = surgeryData.leadSurgeonId ?? surgeryData.metadata?.leadSurgeonId;
 	const isAuthorizedToRate =
 		!!currentUserId &&
-		((surgeryData.team?.some((member) => member.id === currentUserId) ?? false) ||
-			currentUserId === surgeryData.metadata?.leadSurgeonId);
+		((surgeryData.team?.some(
+			(member) => (member.doctorId ?? member.id) === currentUserId
+		) ?? false) ||
+			currentUserId === leadSurgeonId);
 
-	const surgeryId = surgeryData.metadata?.id;
+	const surgeryId = surgeryData.id ?? surgeryData.metadata?.id;
 
 	/** GET /api/surgeries/{id}/ratings, mapped to the shape this section draws. */
 	const refreshRatings = async () => {
@@ -148,10 +152,10 @@ export default function RatingsSection({
 
 	const renderRatingReview = (review: RatingReview, index: number) => {
 		const isEditing = editingRatingId === review.id;
-		// TODO(phase 3): token becomes the typed user from /api/auth/me. Until then this compares
-		// against a JWT string, which is why a user cannot edit their own review (audit S/B item).
-		const tokenUserId = (token as unknown as { id?: string } | null)?.id;
-		const isUserReview = Boolean(token) && review.user?.id === tokenUserId;
+		// The reviewer id comes from /api/auth/me. The old check compared it against the access
+		// token string, so nobody ever matched their own review and the edit and delete controls
+		// never appeared.
+		const isUserReview = !!currentUserId && review.user?.id === currentUserId;
 		return (
 			<React.Fragment key={review.id}>
 				<ListItem alignItems="flex-start">
