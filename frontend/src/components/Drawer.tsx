@@ -24,6 +24,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import AccountCircle from "@mui/icons-material/AccountCircle";
 import MoreIcon from "@mui/icons-material/MoreVert";
 import { useStateContext } from "../context/contextprovider";
+import { clinicalPalette, type ThemeMode } from "../theme/tokens";
 
 /** The user shape this header reads. Replaced by the typed /api/auth/me user in phase 3. */
 interface DrawerUser {
@@ -493,6 +494,13 @@ export default function MiniDrawer() {
 									{...params}
 									placeholder="Search…"
 									InputLabelProps={{ shrink: false }}
+									sx={{
+										"&& .MuiOutlinedInput-notchedOutline": {
+											borderColor:
+												clinicalPalette[theme.palette.mode as ThemeMode]
+													.onPrimaryBorder,
+										},
+									}}
 									slotProps={{
 										input: {
 											...params.InputProps,

@@ -13,6 +13,8 @@ export interface ClinicalPaletteTokens {
 	borderSubtle: string;
 	borderDefault: string;
 	borderStrong: string;
+	/** Boundary for a control that sits on the primary colour (the app bar's search field). */
+	onPrimaryBorder: string;
 	primary: string;
 	primaryHover: string;
 	secondary: string;
@@ -33,6 +35,7 @@ export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 		borderSubtle: "#E2E8F0",
 		borderDefault: "#CBD5E1",
 		borderStrong: "#64748B",
+		onPrimaryBorder: "#FFFFFF",
 		primary: "#2362A2",
 		primaryHover: "#1B4F85",
 		secondary: "#0D9488",
@@ -51,6 +54,7 @@ export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 		borderSubtle: "#1E2D47",
 		borderDefault: "#2A3D5E",
 		borderStrong: "#64748B",
+		onPrimaryBorder: "#64748B",
 		primary: "#4C8FD6",
 		primaryHover: "#63A0E2",
 		secondary: "#2DD4BF",
@@ -217,8 +221,11 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 				styleOverrides: {
 					root: {
 						borderRadius: 10,
+						// A form control's boundary is a non-text element, so it needs 3:1 against the
+						// surface behind it. borderDefault measures 1.48:1 in light and 1.60:1 in dark;
+						// borderStrong measures 4.76:1 and 3.65:1.
 						"& .MuiOutlinedInput-notchedOutline": {
-							borderColor: tokens.borderDefault,
+							borderColor: tokens.borderStrong,
 						},
 						"&:hover .MuiOutlinedInput-notchedOutline": {
 							borderColor: tokens.primary,

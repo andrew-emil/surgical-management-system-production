@@ -615,3 +615,58 @@ reachable by Tab from the first field through the selects to the stepper, and ev
 selects shares `id="demo-simple-select-standard"` and `labelId="demo-simple-select-standard-label"`,
 so duplicate ids were making their labels ambiguous. Those are unique now (`field-1` .. `field-4`,
 `equipment`).
+
+### Non-text contrast, measured (WCAG 1.4.11, 3:1)
+
+Read from the live computed styles in both themes, on the production build, with the alpha of
+translucent colours composited over the surface actually behind the control. The background of each
+control is taken by walking up to the first opaque ancestor, so a field on the app bar is measured
+against the app bar, not against the page.
+
+| Control | Light | Dark |
+| --- | --- | --- |
+| Outlined input border (theme default) | 4.76:1 | 3.65:1 |
+| App bar search field border | 6.29:1 | 3.65:1 |
+| Standard input underline (login form) | 3.03:1 | 8.96:1 |
+| Focus ring on a text input | 17.85:1 | 15.87:1 |
+| Focused outlined border | - | 5.14:1 |
+| OTP group boundary (piece 4a) | 4.76:1 | 3.65:1 |
+| OTP focus ring (piece 4a) | 6.29:1 | 5.14:1 |
+
+Two of these were failures before this measurement, and both were fixed in the same commit:
+
+- The theme's outlined-input border was `borderDefault`, 1.48:1 in light and 1.60:1 in dark. It is
+  `borderStrong` now. The old value never showed up in a Lighthouse run because Lighthouse's
+  contrast audit only reads text, which is the gap this measurement exists to close.
+- The app bar's search field sits on the primary colour, where the theme border measured 1.32:1 in
+  light. It takes a new `onPrimaryBorder` token: white in light (6.29:1 on the bar), `borderStrong`
+  in dark.
+
+### Keyboard-only flows
+
+1. Login -> OTP -> dashboard: passes. Tab and typing only, ending on the dashboard, no pointer
+   events.
+2. Create surgery: not verified. The form is reachable by Tab from Name through Date, Time, and the
+   three selects (Affiliations, Procedure Type, and the stepper's Complete Step are all named and
+   operable from the keyboard), but the Department select stays disabled after an affiliation is
+   picked, so the run ends on a validation error instead of a created surgery. Whether that is the
+   chosen affiliation having no departments or a defect is not yet established.
+3. Admin role change: blocked, not failed. `/admin/users` requests `/api/admin/users?page=1`, which
+   returns 404; the real surface is `/api/users/list`. The screen therefore renders an empty table
+   and an error snackbar, so there is no role control to operate. This is row 5 of the piece-5 table
+   and the flow can only pass after that rewiring.
+
+The harness that produced these was fixed twice before its result counted: it read element
+attributes instead of the computed accessible name (so every MUI combobox looked unnamed), and its
+cookie injection left the app without a session on the second navigation (so the admin flow landed
+on `/login` before it began).
+
+### Amendment to the accessibility gate
+
+Seven pages carry a Lighthouse accessibility score, in both themes, as section 12 specifies. `/otp`
+does not, and this is a deliberate amendment rather than a gap: the route only exists mid-flow, so a
+fresh load redirects to `/login` and Lighthouse has no URL to address. Persisting a pending-OTP state
+so the page survives a refresh would be a product change made for a test's convenience, with security
+consequences, so it is not done. `/otp` carries axe-core instead, the same engine Lighthouse runs,
+inside the real login flow in both themes: 0 violations, 24 passes, 0 incomplete
+(`docs/screens/phase5/lighthouse/axe_otp_light.json`, `axe_otp_dark.json`).
