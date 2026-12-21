@@ -1,27 +1,29 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+	Alert,
 	Box,
-	TextField,
 	Button,
+	Container,
+	FormControl,
+	InputLabel,
+	MenuItem,
+	Pagination,
+	Paper,
+	Select,
+	Skeleton,
+	Snackbar,
+	Stack,
 	Table,
 	TableBody,
 	TableCell,
 	TableContainer,
 	TableHead,
 	TableRow,
-	Paper,
-	Pagination,
-	Container,
-	Skeleton,
-	Snackbar,
-	Alert,
-	FormControl,
-	InputLabel,
-	Select,
-	MenuItem,
-	Stack,
+	TextField,
 } from "@mui/material";
+
 import axiosClient from "../../axiosClient";
+import { getApiMessage } from "../../types/errors";
 
 const DEFAULT_PAGE = 1;
 const ALLOWED_ACTIONS = [
@@ -34,6 +36,29 @@ const ALLOWED_ACTIONS = [
 	"Daily cleanup",
 ];
 
+/** The audit row the old Node API returned. No .NET endpoint yet (the entity exists). */
+interface AuditRow {
+	id: string;
+	timestamp?: string;
+	userId?: string;
+	action?: string;
+	entityName?: string;
+	entityId?: string;
+	ipAddress?: string;
+	userAgent?: string;
+}
+
+interface AuditResponse {
+	results?: AuditRow[];
+	pagination?: { totalPages?: number };
+}
+
+interface SnackbarState {
+	open: boolean;
+	message: string;
+	severity: "success" | "error";
+}
+
 const AuditTrailTable = () => {
 	const [query, setQuery] = useState({
 		action: "",
@@ -41,17 +66,17 @@ const AuditTrailTable = () => {
 		endDate: "",
 	});
 	const [page, setPage] = useState(DEFAULT_PAGE);
-	const [data, setData] = useState([]);
+	const [data, setData] = useState<AuditRow[]>([]);
 	const [totalPages, setTotalPages] = useState(1);
 	const [loading, setLoading] = useState(false);
-	const [snackbar, setSnackbar] = useState({
+	const [snackbar, setSnackbar] = useState<SnackbarState>({
 		open: false,
 		message: "",
 		severity: "success",
 	});
 
 	const handleCloseSnackbar = () => {
-		setSnackbar({ ...snackbar, open: false });
+		setSnackbar((prev) => ({ ...prev, open: false }));
 	};
 
 	const fetchData = useCallback(async () => {
@@ -59,21 +84,19 @@ const AuditTrailTable = () => {
 		if (query.action) params.append("action", query.action);
 		if (query.startDate) params.append("startDate", query.startDate);
 		if (query.endDate) params.append("endDate", query.endDate);
-		params.append("page", page);
+		params.append("page", String(page));
 
 		try {
-			const response = await axiosClient.get(
-				`/admin/audit?${params.toString()}`,
-				{ withCredentials: true }
+			const { data: body } = await axiosClient.get<AuditResponse>(
+				`/admin/audit?${params.toString()}`
 			);
-			const { data } = response;
 
-			setData(data.results);
-			setTotalPages(data.pagination.totalPages);
-		} catch (error) {
+			setData(body.results ?? []);
+			setTotalPages(body.pagination?.totalPages ?? 1);
+		} catch (caught) {
 			setSnackbar({
 				open: true,
-				message: error.respose?.message || "Error exporting log",
+				message: getApiMessage(caught, "The audit trail could not be loaded."),
 				severity: "error",
 			});
 		} finally {
@@ -83,26 +106,20 @@ const AuditTrailTable = () => {
 
 	useEffect(() => {
 		if (!query.action || !query.startDate || !query.endDate) return;
-		fetchData();
+		void fetchData();
 	}, [fetchData, page, query.action, query.endDate, query.startDate]);
 
 	const handleSearch = () => {
 		setLoading(true);
 		setPage(DEFAULT_PAGE);
-		fetchData();
+		void fetchData();
 	};
 
-	const handleInputChange = (e) => {
-		const { name, value } = e.target;
-
-		setQuery((prev) => ({
-			...prev,
-			[name]: value,
-		}));
-	};
-
-	const handlePageChange = (event, value) => {
-		setPage(value);
+	// TextFields and the Select both report { name, value }; the Select's event type differs, so
+	// the handler takes the part it actually uses.
+	const handleInputChange = (event: { target: { name: string; value: string } }) => {
+		const { name, value } = event.target;
+		setQuery((prev) => ({ ...prev, [name]: value }));
 	};
 
 	if (loading) {
@@ -116,9 +133,8 @@ const AuditTrailTable = () => {
 	return (
 		<Container>
 			<Box>
-				{/* Search Inputs */}
 				<Stack
-					direction={{ xs: "column", sm: "row" }} // ← column on mobile, row on sm+
+					direction={{ xs: "column", sm: "row" }}
 					spacing={2}
 					flexWrap="wrap"
 					sx={{
@@ -152,18 +168,18 @@ const AuditTrailTable = () => {
 						label="Start Date"
 						name="startDate"
 						type="date"
-						InputLabelProps={{ shrink: true }}
 						value={query.startDate}
 						onChange={handleInputChange}
+						slotProps={{ inputLabel: { shrink: true } }}
 						sx={{ maxWidth: { sm: 180 } }}
 					/>
 					<TextField
 						label="End Date"
 						name="endDate"
 						type="date"
-						InputLabelProps={{ shrink: true }}
 						value={query.endDate}
 						onChange={handleInputChange}
+						slotProps={{ inputLabel: { shrink: true } }}
 						sx={{ maxWidth: { sm: 180 } }}
 					/>
 					<Button
@@ -174,7 +190,6 @@ const AuditTrailTable = () => {
 					</Button>
 				</Stack>
 
-				{/* Audit Trail Data Table */}
 				<TableContainer component={Paper}>
 					<Table>
 						<TableHead>
@@ -193,7 +208,9 @@ const AuditTrailTable = () => {
 								data.map((row) => (
 									<TableRow key={row.id}>
 										<TableCell>
-											{new Date(row.timestamp).toLocaleString()}
+											{row.timestamp
+												? new Date(row.timestamp).toLocaleString()
+												: "-"}
 										</TableCell>
 										<TableCell>{row.userId}</TableCell>
 										<TableCell>{row.action}</TableCell>
@@ -214,12 +231,11 @@ const AuditTrailTable = () => {
 					</Table>
 				</TableContainer>
 
-				{/* Pagination */}
 				<Box display="flex" justifyContent="center" mt={2}>
 					<Pagination
 						count={totalPages}
 						page={page}
-						onChange={handlePageChange}
+						onChange={(_event, value) => setPage(value)}
 						color="primary"
 					/>
 				</Box>
