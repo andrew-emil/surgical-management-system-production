@@ -424,10 +424,14 @@ Verified by that recording plus the screenshots.
 in both themes. Work: one `h1` per page and landmarks (`main`, `nav`), every icon button labelled, every
 field with a programmatic label and its error tied through `aria-describedby`, focus visible on all
 interactive elements with a token colour that passes contrast, table headers marked as headers, the OTP
-input as one labelled group, and text contrast at 4.5:1 in both modes. Keyboard: login -> OTP ->
+input as one labelled group, text contrast at 4.5:1 in both modes, and **non-text contrast of form
+controls at 3:1 in both modes, measured and named in the commit**: input borders, checkbox and radio
+outlines, the OTP group boundary and its focus ring. Lighthouse does not test that last one, so it is
+checked by measurement and would otherwise pass the gate while failing a user. Keyboard: login -> OTP ->
 dashboard, create surgery, and the admin role change must each be completable without a mouse. Done
-when: the eight Lighthouse runs are >= 95 and the three keyboard flows pass by hand. Verified by the
-Lighthouse scores recorded in the commit and by the manual keyboard pass.
+when: the eight Lighthouse runs are >= 95, the three keyboard flows pass by hand, and the form-control
+contrast ratios are recorded. Verified by the Lighthouse scores in the commit, the manual keyboard pass,
+and the measured ratios, because the score cannot see non-text contrast.
 
 **4a. The OTP screen.** Six boxes, one group, and no submit button in the normal path:
 
@@ -447,6 +451,12 @@ Lighthouse scores recorded in the commit and by the manual keyboard pass.
   is already in flight.
 - For assistive technology the six boxes are one labelled group (`role="group"`, an accessible name,
   and the error tied through `aria-describedby`), which keeps `/otp` inside the accessibility bar.
+- The group's boundary must measure at least 3:1 against the card in both themes, and the focus ring
+  must be visibly stronger than the resting boundary. Measured, not judged: the dark-mode boxes sat at
+  1.10:1 after the token pass and 1.04:1 before it, against the 3:1 WCAG asks of a user-interface
+  component boundary, and no Lighthouse score reports that. The measured ratio for both themes goes
+  in the commit.
+- The "Entered value:" debug line under the boxes goes with the rebuild.
 
 Done when: keyboard-only entry completes login through OTP with no mouse, a wrong code behaves as
 above, a right code redirects, the paste button works from the keyboard and reports a refusal in one
