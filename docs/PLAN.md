@@ -861,3 +861,102 @@ Blocked, named rather than ticked, because the API surface does not exist:
 Known defect not yet fixed: the role edit screen cannot change a role's training requirements
 correctly for roles that have none (the form starts empty and the API's requirement input is only
 written when the user adds a row). Recorded here rather than discovered later.
+
+## 13. Phase 4.6: the surgeries API (proposed)
+
+Status: proposed, no code written. This section is the plan phase 5's close-out deferred to; nothing
+in it starts until it is approved.
+
+### Why this phase exists, measured
+
+The surgery screens are the largest part of the product and every call they make answers 404. The
+domain model is complete and migrated: `Surgery`, `SurgeryTeamMember`, `SurgeryOutcome`,
+`SurgeryParticipationRequest`, `SurgeryEquipmentAssignment`, `SurgeryRating` and
+`SurgeryTrainingCredit` exist as entities with their EF Core configurations, indexes and the
+`open_slots_count` generated column. What is missing is the API surface: there is no
+`SurgeriesController` and no `SurgeryService`. So this is a build, not a repair, and it is the last
+thing standing between the app and working end to end.
+
+### The endpoints, and what they replace
+
+| New | Replaces (old Node) | Notes |
+| --- | --- | --- |
+| `GET /api/surgeries` | `GET /surgery`, `GET /surgery/surgeries` | paged; filters `search`, `status`, `mine`, `affiliationId`, `from`, `to` |
+| `GET /api/surgeries/{id}` | `GET /surgery/get-surgery/{id}` | 404 if the caller may not see it |
+| `GET /api/surgeries/{id}/form` | `GET /surgery/get-surgrey/{id}` (the typo'd one) | the edit form's shape: ids plus values, one round trip |
+| `POST /api/surgeries` | `POST /surgery` | 201 with the created surgery |
+| `PUT /api/surgeries/{id}` | `PUT /surgery` | full replace of the editable fields |
+| `DELETE /api/surgeries/{id}` | `DELETE /surgery/{id}` | soft delete, audited |
+| `GET /api/surgeries/open-slots` | `GET /surgery/open-slots` | paged, `Status = Scheduled`, `OpenSlotsCount > 0` |
+| `POST /api/surgeries/{id}/outcome` | `POST /surgery/post-surgery` | once per surgery; 409 on a second |
+| `POST /api/surgeries/{id}/participation-requests` | `POST /auth-requests` | a trainee asks to join |
+| `GET /api/surgeries/{id}/participation-requests` | `GET /auth-requests/{surgeryId}/request` | the surgery's requests, for its lead |
+| `PATCH /api/surgeries/{id}/participation-requests/{requestId}` | `PATCH /auth-requests/{id}/approve|reject` | decision, with a reason on reject |
+| `GET /api/surgeries/{id}/ratings`, `POST /api/surgeries/{id}/ratings` | rating calls on the details screen | 1-5 stars, one per reviewer per surgery |
+| `PUT /api/surgeries/{id}/equipment` | equipment assignment in the create/edit form | replaces the set; quantities included |
+
+### Rows
+
+| # | Row | Done when | Verified by |
+| --- | --- | --- | --- |
+| 1 | Read paths: list, detail, form, open slots | the four GETs answer with the shapes the screens read, paged where the screen pages | request sequence: a lead sees their surgery, a stranger gets 404, an anonymous caller 401 |
+| 2 | Write paths: create, update, delete | a surgery can be created, edited and soft-deleted; invalid input is a 400 with field names | request sequence: create 201, update 200, delete 204, then GET 404; end-before-start 400; department from another affiliation 400 |
+| 3 | Outcome | `POST .../outcome` records the outcome, flips the status to `Completed`, and refuses a second one | request sequence: 201, second 409, outcome on a surgery the caller does not lead 403 |
+| 4 | Participation requests and team | a trainee can ask to join an open surgery; the lead can approve or reject; approval fills a slot and creates the team member | request sequence: request 201, duplicate 409, approve 200 with `approvedTeamCount` up by one, reject without a reason 400, decision by a non-lead 403 |
+| 5 | Ratings | one rating per reviewer per surgery, and the surgery's average updates | request sequence: 201, duplicate 409, out-of-range stars 400 |
+| 6 | Equipment assignment | `PUT .../equipment` replaces the set and returns the surgery with its assignments | request sequence: 200 with two items, 400 on an unknown equipment id |
+| 7 | Frontend rewiring and evidence | every surgery screen calls `/api/...`, and each is proven with a screenshot the way the phase 5 screens were | browser runs against the running API and seeded data, screenshots in `docs/screens/phase46/` |
+
+Rows 1-2 unblock the most: without them the list, create, edit and details screens have nothing. Row
+4 is the careful one because it changes counts that other screens display. Row 7 is where the old
+paths disappear.
+
+### Decisions this plan makes
+
+- **Permissions.** Three new codes, added to `PermissionCodes.All` with modules: `surgeries.view`
+  (see surgeries you lead or are on the team of), `surgeries.manage` (create, update, delete any
+  surgery), `surgeries.requests.review` (decide participation requests for a surgery you lead).
+  Seeded to the same roles that hold `surgicalroles.manage` today. A lead surgeon can always edit
+  their own surgery without `surgeries.manage`; that is a rule in the service, not a permission.
+- **Visibility.** A surgery is visible to its lead, its approved team members, anyone with
+  `surgeries.view` in an admin sense (they see all), and its trainees with a pending request (they
+  see the open-slots view of it). Invisible is 404, not 403, so the API does not confirm existence.
+- **Status.** `Scheduled -> InProgress -> Completed`. Editing is allowed until `Completed`; the
+  outcome is the only thing that completes a surgery, and `POST .../outcome` sets both in one
+  transaction. There is no un-complete in this phase.
+- **Slots.** `TotalSlots >= 1`. `ApprovedTeamCount` is derived from approved team members, never set
+  by hand. `OpenSlotsCount` stays the generated column; nothing writes it.
+- **Validation.** `ScheduledEndAt > ScheduledStartAt`; the department must belong to the affiliation;
+  the procedure type must exist; `PatientBmi` 0-100 when present; at most 20 comorbidity entries, each
+  under 100 characters; complications the same. Failures are 400 with the field names the form shows.
+- **Conflicts.** A surgeon cannot lead two surgeries that overlap in time (409). A second outcome is
+  409. A second rating by the same reviewer is 409. A second pending request by the same trainee for
+  the same surgery is 409.
+- **Concurrency.** `Surgery.RowVersion` maps to PostgreSQL `xmin`; `PUT` and `DELETE` send it back and
+  a mismatch is 409 rather than a silent last-write-wins.
+- **Audit.** Every mutation writes an audit entry through the existing `IAuditService`, with the same
+  action names the audit screen already filters on (`Insert`, `Update`, `Delete`, `Approve`, `Reject`).
+- **Deletion.** Soft delete only: `IsDeleted`, `DeletedAt`, excluded from every list and from `GET`.
+
+### Verification model
+
+Same as phase 4.5, because there is still no Playwright suite: each row's commit message carries the
+request sequence it was verified with - the happy path, the authorization failure, and the conflict
+case - run against the local API and PostgreSQL. Row 7 adds what phase 5 established: a browser run
+per screen, a screenshot opened and described, and the network log showing only `/api/...` paths.
+
+### Rough size
+
+Rows 1-2 are a day together (one controller, one service, DTOs read off the entities). Row 3 is
+small. Row 4 is a day: it is the one that moves counts and touches three entities in a transaction.
+Rows 5-6 are half a day each. Row 7 is a day, because it is seven screens and the same proof standard
+as phase 5. If it has to be cut, cut rows 5-6 first; rows 1-4 are what make the product work.
+
+### Not taken on in this phase
+
+- The reports export endpoint (`/admin/export`): its formats are a decision of their own.
+- Team-performance analytics (`/admin/dashboard/team-performance/{id}`): needs an aggregate definition
+  before it needs an endpoint.
+- SignalR pushes for surgery changes: the connection exists, the events are a separate piece.
+- Notifications on participation decisions beyond the existing `EnqueueAsync` call, if that turns out
+  to be one line.
