@@ -15,6 +15,9 @@ public static class PermissionCodes
     public const string ProcedureTypesManage = "proceduretypes.manage";
     public const string SurgicalRolesManage = "surgicalroles.manage";
     public const string AffiliationsManage = "affiliations.manage";
+    public const string SurgeriesView = "surgeries.view";
+    public const string SurgeriesManage = "surgeries.manage";
+    public const string SurgeriesRequestsReview = "surgeries.requests.review";
 
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
@@ -29,5 +32,8 @@ public static class PermissionCodes
         new(ProcedureTypesManage, "Create, update and delete procedure types", "Procedure types"),
         new(SurgicalRolesManage, "Create, update and delete surgical roles", "Surgical roles"),
         new(AffiliationsManage, "Create, update and delete affiliations", "Affiliations"),
+        new(SurgeriesView, "See every surgery, not only the ones you lead or are on", "Surgeries"),
+        new(SurgeriesManage, "Create, update and delete any surgery", "Surgeries"),
+        new(SurgeriesRequestsReview, "Decide participation requests for a surgery you lead", "Surgeries"),
     ];
 }

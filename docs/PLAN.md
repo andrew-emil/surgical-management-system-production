@@ -960,3 +960,31 @@ as phase 5. If it has to be cut, cut rows 5-6 first; rows 1-4 are what make the 
 - SignalR pushes for surgery changes: the connection exists, the events are a separate piece.
 - Notifications on participation decisions beyond the existing `EnqueueAsync` call, if that turns out
   to be one line.
+
+### Rows 1-2 delivered: read and write paths
+
+`SurgeriesController` + `SurgeryService` + `Shared/DTOs/Surgeries/SurgeryDtos.cs`, with three new
+permission codes (`surgeries.view`, `surgeries.manage`, `surgeries.requests.review`) added to
+`PermissionCodes.All` so the seeder grants them.
+
+Endpoints live: `GET /api/surgeries` (paged, `search`/`status`/`mine`/`affiliationId`/`from`/`to`),
+`GET /api/surgeries/open-slots`, `GET /api/surgeries/{id}`, `GET /api/surgeries/{id}/form`,
+`POST /api/surgeries`, `PUT /api/surgeries/{id}`, `DELETE /api/surgeries/{id}`.
+
+Request sequence run against the local API and PostgreSQL, in this order:
+
+- `POST /api/surgeries` with a real affiliation, department, procedure type and the admin as lead:
+  201, and the body comes back with `affiliationName`, `departmentName`, `procedureTypeName`,
+  `leadSurgeonName`, `totalSlots: 3` and `openSlotsCount: 3` (the generated column agrees).
+- `GET /api/surgeries`: `totalCount: 1`, `openSlotsCount: 3`. `GET /api/surgeries/open-slots`:
+  `totalCount: 1`. `GET /api/surgeries/{id}/form`: the same title, slots and `rowVersion`.
+- end before start: 400 "The end time must be after the start time."
+- a second surgery for the same surgeon in the same window: 409 "That surgeon already leads a surgery
+  in that time."
+- a department that belongs to another affiliation: 400 "The department does not belong to that
+  affiliation."
+- `PUT` with a stale `rowVersion`: 409 "This surgery changed since you loaded it." With the current
+  one: 200, `totalSlots: 4`, `openSlotsCount: 4`, a new `rowVersion`.
+- `DELETE`: 204, then `GET` on the same id: 404, and the list drops to the remaining surgery.
+- anonymous `GET /api/surgeries`: 401. Unknown id: 404 "Surgery not found."
+- the audit trail shows `Insert`, `Update` and `Delete` rows against `Surgery`.
