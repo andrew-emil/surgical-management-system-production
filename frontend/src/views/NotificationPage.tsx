@@ -52,7 +52,7 @@ const NotificationPage = () => {
 					<ListItem
 						key={notification.id}
 						sx={{
-							borderBottom: "1px solid #f0f0f0",
+							borderBottom: "1px solid", borderColor: "divider",
 							"&:last-child": {
 								borderBottom: "none",
 							},

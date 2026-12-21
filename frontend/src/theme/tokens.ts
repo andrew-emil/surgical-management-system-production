@@ -57,6 +57,59 @@ export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 	},
 };
 
+/**
+ * The rest of the design system, alongside the colour palette above: one place for the numbers
+ * components used to spell out themselves. Motion values live here too, so a duration in a component
+ * is a token name and not a magic number.
+ */
+export const spacingScale = {
+	xs: 4,
+	sm: 8,
+	md: 16,
+	lg: 24,
+	xl: 32,
+	xxl: 48,
+} as const;
+
+export const radii = {
+	sm: 6,
+	md: 10,
+	lg: 14,
+	pill: 999,
+} as const;
+
+export const elevation = {
+	flat: "none",
+	raised: "0 1px 2px rgba(15, 23, 42, 0.06)",
+	overlay: "0 12px 32px rgba(15, 23, 42, 0.16)",
+} as const;
+
+export const typeScale = {
+	display: { fontSize: "2rem", fontWeight: 700, letterSpacing: "-0.025em" },
+	title: { fontSize: "1.375rem", fontWeight: 600, letterSpacing: "-0.015em" },
+	body: { fontSize: "0.9375rem", fontWeight: 400 },
+	label: { fontSize: "0.8125rem", fontWeight: 600, letterSpacing: "0.01em" },
+	caption: { fontSize: "0.75rem", fontWeight: 400 },
+} as const;
+
+/**
+ * The motion set the UI is allowed to use. Section 12 of the plan names each transition; this is
+ * where their numbers live, and reducedMotion is what a component falls back to when the user asked
+ * for less movement.
+ */
+export const motionTokens = {
+	route: { durationMs: 220, easing: [0.16, 1, 0.3, 1] as const },
+	drawer: { stiffness: 300, damping: 30, maxDurationMs: 250 },
+	dialog: { enterMs: 150, exitMs: 120 },
+	stagger: { stepMs: 40, itemMs: 220, maxItems: 8 },
+	tableRow: { durationMs: 120 },
+	counter: { durationMs: 600 },
+	feedback: { durationMs: 150 },
+	skeleton: { durationMs: 1200 },
+} as const;
+
+export const reducedMotion = { durationMs: 0 } as const;
+
 export function createAppMuiTheme(mode: ThemeMode): Theme {
 	const tokens = clinicalPalette[mode];
 	const isDark = mode === "dark";
@@ -93,7 +146,7 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 			},
 		},
 		shape: {
-			borderRadius: 10,
+			borderRadius: radii.md,
 		},
 		typography: {
 			fontFamily:

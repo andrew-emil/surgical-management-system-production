@@ -6,9 +6,9 @@ const StarRating = ({ rating }: { rating?: number | null }) => {
 		<Stack direction="row">
 			{[...Array(5)].map((_, index) =>
 				index < (rating ?? 0) ? (
-					<Star key={index} sx={{ color: "#ffc107" }} />
+					<Star key={index} sx={{ color: "warning.main" }} />
 				) : (
-					<StarBorder key={index} sx={{ color: "#e0e0e0" }} />
+					<StarBorder key={index} sx={{ color: "divider" }} />
 				)
 			)}
 		</Stack>
