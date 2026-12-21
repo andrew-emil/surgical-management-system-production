@@ -1,6 +1,7 @@
 import { Box, Card, CardContent, Divider, Typography } from "@mui/material";
 import { useLoaderData, useNavigate } from "react-router";
 import { FormButton, FormContainer } from "../../components/StyledComponents";
+import { PageHeader } from "../../components/layout/PageHeader";
 
 interface SurgeryListItem {
 	id: string | number;
@@ -20,17 +21,20 @@ export default function RequestManagement() {
 			sx={{
 				display: "flex",
 				flexDirection: "column",
+				alignItems: "stretch",
 				minHeight: "95vh",
 				gap: 2,
 				py: 4,
 			}}>
+			<PageHeader
+				title="Requests"
+				subtitle="Your cases, and the requests waiting on them."
+			/>
 			{userSurgeries.map((surgery: SurgeryListItem, index: number) => (
 				<Card
 					key={index}
 					sx={{
 						width: "100%",
-						borderRadius: 3,
-						boxShadow: 3,
 						padding: 2,
 					}}>
 					<CardContent>

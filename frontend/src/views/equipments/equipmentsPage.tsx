@@ -11,12 +11,11 @@ import TableRow from "@mui/material/TableRow";
 import TableSortLabel from "@mui/material/TableSortLabel";
 import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
+import { PageHeader } from "../../components/layout/PageHeader";
 import Paper from "@mui/material/Paper";
 import Checkbox from "@mui/material/Checkbox";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
-import FormControlLabel from "@mui/material/FormControlLabel";
-import Switch from "@mui/material/Switch";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { visuallyHidden } from "@mui/utils";
 import axiosClient from "../../axiosClient";
@@ -235,7 +234,6 @@ export default function Equipments() {
   const [orderBy, setOrderBy] = React.useState<keyof EquipmentRow>("name");
   const [selected, setSelected] = React.useState<Array<string | number>>([]);
   const [page, setPage] = React.useState(0);
-  const [dense, setDense] = React.useState(false);
   const [rowsPerPage, setRowsPerPage] = React.useState(5);
 
   const handleRequestSort = (
@@ -287,9 +285,6 @@ export default function Equipments() {
     setPage(0);
   };
 
-  const handleChangeDense = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setDense(event.target.checked);
-  };
 
   const emptyRows =
     page > 0 ? Math.max(0, (1 + page) * rowsPerPage - rows.length) : 0;
@@ -308,26 +303,34 @@ export default function Equipments() {
 
   return (
     <Box>
-      <FormButton
-        type="submit"
-        variant="contained"
-        className="btn btn-black btn-block"
-        href="/add-equipment"
-        sx={{ width: "30%", marginBottom: "1rem" }}
-      >
-        Add Equipment
-      </FormButton>
+      <PageHeader
+        title="Equipments"
+        subtitle="The equipment the theatre can be booked with."
+        actions={
+          <FormButton
+            type="submit"
+            variant="contained"
+            className="btn btn-black"
+            href="/add-equipment"
+            sx={{ width: "auto", px: 3 }}
+          >
+            Add Equipment
+          </FormButton>
+        }
+      />
       <Box sx={{ width: "100%" }}>
-        <Paper sx={{ width: "100%", mb: 2 }}>
-          <EnhancedTableToolbar
-            numSelected={selected.length}
-            selected={selected}
-          />
+        <Paper sx={{ width: "100%", mb: 2, overflow: "hidden" }}>
+          {selected.length > 0 && (
+            <EnhancedTableToolbar
+              numSelected={selected.length}
+              selected={selected}
+            />
+          )}
           <TableContainer>
             <Table
               sx={{ minWidth: 750 }}
-              aria-labelledby="tableTitle"
-              size={dense ? "small" : "medium"}
+              aria-label="Equipments"
+              size="medium"
             >
               <EnhancedTableHead
                 numSelected={selected.length}
@@ -338,6 +341,16 @@ export default function Equipments() {
                 rowCount={rows.length}
               />
               <TableBody>
+                {rows.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4} sx={{ py: 8, textAlign: "center" }}>
+                      <Typography sx={{ fontWeight: 600 }}>No equipment yet</Typography>
+                      <Typography color="text.secondary" sx={{ mt: 1 }}>
+                        Add the equipment your theatre uses and it will appear here.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
                 {visibleRows.map((row, index) => {
                   const isItemSelected = selected.includes(row.id);
                   const labelId = `enhanced-table-checkbox-${index}`;
@@ -375,9 +388,10 @@ export default function Equipments() {
                           src={row.photo}
                           alt="equipment"
                           style={{
-                            width: "80px",
-                            height: "80px",
+                            width: "64px",
+                            height: "64px",
                             objectFit: "cover",
+                            borderRadius: 8,
                           }}
                         />
                       </TableCell>
@@ -394,32 +408,26 @@ export default function Equipments() {
                     </TableRow>
                   );
                 })}
-                {emptyRows > 0 && (
-                  <TableRow
-                    style={{
-                      height: (dense ? 33 : 53) * emptyRows,
-                    }}
-                  >
+                {rows.length > 0 && emptyRows > 0 && (
+                  <TableRow style={{ height: 53 * emptyRows }}>
                     <TableCell colSpan={6} />
                   </TableRow>
                 )}
               </TableBody>
             </Table>
           </TableContainer>
-          <TablePagination
-            rowsPerPageOptions={[5, 10, 25]}
-            component="div"
-            count={rows.length}
-            rowsPerPage={rowsPerPage}
-            page={page}
-            onPageChange={handleChangePage}
-            onRowsPerPageChange={handleChangeRowsPerPage}
-          />
+          {rows.length > 0 && (
+            <TablePagination
+              rowsPerPageOptions={[5, 10, 25]}
+              component="div"
+              count={rows.length}
+              rowsPerPage={rowsPerPage}
+              page={page}
+              onPageChange={handleChangePage}
+              onRowsPerPageChange={handleChangeRowsPerPage}
+            />
+          )}
         </Paper>
-        <FormControlLabel
-          control={<Switch checked={dense} onChange={handleChangeDense} />}
-          label="Dense padding"
-        />
       </Box>
     </Box>
   );

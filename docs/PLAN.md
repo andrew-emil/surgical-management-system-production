@@ -1103,3 +1103,99 @@ Known gaps, reported rather than hidden:
   data to tell an administrator apart, so an administrator rates through the API only.
 - Nothing here is a Lighthouse score yet; the phase did not run one, and the earlier phase's rule
   that a page under 95 is a finding still applies when it does.
+
+## 14. Design direction and rollout (approved, delivered)
+
+The app worked but looked like a default admin panel: MUI's blue app bar, bordered cards, three
+competing colours, a type scale that changed per screen. The direction was approved on two screens
+first (dashboard, surgeries list), then rolled out across the app. Presentation only: no endpoint,
+parameter, handler, route or state machine changed.
+
+### The eight principles it was held to
+
+1. **Visual hierarchy.** One thing first per screen. Page titles moved out of table toolbars into a
+   real header; the primary action is a pill beside the title, not a full-width bar above the data.
+2. **One spacing scale.** 4/8/16/24/40/64, used for every gap, pad and row height. Related things
+   sit closer than unrelated ones.
+3. **One primary, one neutral ramp, one warning.** A deep clinical teal carries every accent, a warm
+   neutral ramp carries surfaces and text, and success/warning/danger appear only as status.
+4. **Four type sizes.** 32 / 20 / 16 / 13, plus a 12px uppercase label for table heads and
+   overlines. Weight and colour do the rest; secondary text is a step greyer.
+5. **Every state visible.** Loading, empty and error are drawn on every list and page that can have
+   them; a blank screen is a bug.
+6. **Borders last.** Cards lost their 1px border for a radius and a soft shadow; tables lost their
+   grid lines; the app bar separates from the page with a hairline and a surface change.
+7. **Motion for orientation.** 180ms on card hover, 120ms on table rows, 180ms on nav, 220ms on the
+   page transition. Nothing decorative, nothing longer than 220ms.
+8. **Consistency.** One button shape, one field shape, one table head, one status colour set, all
+   written once in `src/theme/tokens.ts`.
+
+### Where the tokens live
+
+`src/theme/tokens.ts` holds the palette (light and dark), the spacing scale, radii, elevation
+(including the card's soft shadow), the type scale, the motion set, and a categorical
+`chartSeries` ramp so charts cannot invent a colour. The MUI theme is built from those tokens, so a
+new screen inherits the system instead of restating it. No component outside that file writes a hex
+colour; the two `color: "red"` values that were left in MyAccount and AffiliationDetails now use
+`error.main`.
+
+### What was restyled
+
+Shared: the app shell (surface app bar with a hairline, brand in the primary colour, muted pill
+search, rounded nav items with a primary-wash selected state), `PageHeader`, `DataTable`, and the
+form primitives (`FormCard`, `FormContainer`, `FormTitle`, `FormTextField`) that every auth and
+create/edit screen is built on.
+
+Screens: dashboard, surgeries list, open slots, create surgery, edit surgery, surgery details,
+post-surgery, requests management, per-surgery requests, request page, equipments, procedure types,
+surgical roles (list, add, edit), notifications, account, admin dashboard with both charts, pending
+users, affiliations, users, roles, audit trail, reports, the admin create/edit forms, and the 404.
+
+### States added as part of the restyle
+
+- Dashboard: loading skeletons and an empty state with its own action (the error alert existed).
+- Surgeries list: loading skeleton rows, an empty state with its own action, and the toolbar now
+  appears only when rows are selected.
+- Equipments: loading is unchanged, empty state added, and the pager no longer draws over zero rows.
+- Notifications: an empty state.
+- Open slots: an empty state that explains when cases appear.
+- Requests management and per-surgery requests: page headers, and the per-surgery list keeps its
+  empty message.
+
+### Removed
+
+- The "Dense padding" switch on the surgeries list and the equipments list: it is MUI's
+  TablePagination demo control, not a product feature, and it read as unfinished.
+- The five empty rating stars on a dashboard card with no rating; the stars appear only when a case
+  has a rating.
+
+### Verification
+
+Every route opened in a real browser with the admin signed in, in light and dark at 1440 wide and in
+light and dark at 390 wide: 76 screenshots in `docs/screens/design-rollout/`.
+
+Lighthouse 11, desktop preset, on the seven loadable pages, with a signed-in session:
+
+| page | performance | accessibility | best practices |
+| --- | --- | --- | --- |
+| `/` | 1.00 | 1.00 | 1.00 |
+| `/surgeries` | 1.00 | 1.00 | 1.00 |
+| `/surgeries-open-slots` | 1.00 | 1.00 | 0.96 |
+| `/equipments` | 1.00 | 1.00 | 1.00 |
+| `/procedure-types` | 1.00 | 1.00 | 0.96 |
+| `/surgical-roles` | 1.00 | 1.00 | 0.96 |
+| `/admin` | 1.00 | 1.00 | 1.00 |
+
+The 0.96 is `errors-in-console` on three screens, and it is not a design regression: the route
+loader calls its endpoint before the session bootstrap has restored the access token, so the first
+request answers 401 and the browser logs it, then the retry after the refresh succeeds. Fixing it
+means holding a loader until the session is ready, which is a behaviour change and is named here
+rather than done quietly.
+
+### Known gaps
+
+- On a 390-wide screen the surgeries table scrolls horizontally rather than stacking into cards. It
+  is usable and every other screen reflows, but a card list at that width is the better answer and
+  is not done yet.
+- The admin area keeps its own shell (AppShell) rather than the main drawer; it was restyled with
+  the same tokens, but the two shells are still two pieces of chrome.

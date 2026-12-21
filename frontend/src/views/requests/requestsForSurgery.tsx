@@ -17,6 +17,8 @@ import {
 import { useState } from "react";
 import { useLoaderData, useParams } from "react-router";
 import { handleApproveOrRejectRequest } from "../../services/apiRequestSurgery";
+import { PageHeader } from "../../components/layout/PageHeader";
+import { spacingScale } from "../../theme/tokens";
 
 /** One row of GET /api/surgeries/{id}/participation-requests. */
 interface RequestItem {
@@ -98,14 +100,18 @@ export default function RequestsForSurgery() {
 	};
 
 	return (
-		<Container sx={{ py: 4, display: "flex", flexDirection: "column", gap: 4 }}>
+		<Container sx={{ py: 4, display: "flex", flexDirection: "column", gap: `${spacingScale.lg}px` }}>
+			<PageHeader
+				title="Participation requests"
+				subtitle="Trainees asking for a place on this case."
+			/>
 			{msg && <Alert severity="success">{msg}</Alert>}
 			{err && <Alert severity="error">{err}</Alert>}
 			{requests.length === 0 && !msg && !err && (
 				<Typography color="text.secondary">No requests for this surgery.</Typography>
 			)}
 			{requests.map((request: RequestItem, index: number) => (
-				<Card key={request.id} sx={{ width: "100%", borderRadius: 3, boxShadow: 3 }}>
+				<Card key={request.id} sx={{ width: "100%" }}>
 					<CardHeader
 						title={`Request #${index + 1}`}
 						subheader={`Status: ${request.status}`}
@@ -115,7 +121,7 @@ export default function RequestsForSurgery() {
 						}}
 					/>
 					<Divider />
-					<CardContent>
+					<CardContent sx={{ p: `${spacingScale.lg}px` }}>
 						<Typography variant="subtitle1" gutterBottom>
 							Created At: {formatDate(request.createdAt)}
 						</Typography>

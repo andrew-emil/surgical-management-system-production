@@ -462,7 +462,7 @@ export default function MyAccount() {
 					mt: 2,
 					display: "flex",
 					justifyContent: "center",
-					color: "red",
+					color: "error.main",
 				}}
 				className="btn btn-red"
 				loading={remove.isPending}

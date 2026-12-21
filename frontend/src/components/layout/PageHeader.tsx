@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
+import { spacingScale, typeScale } from "../../theme/tokens";
 
 interface PageHeaderProps {
 	title: string;
@@ -17,22 +18,26 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
 			sx={{
 				display: "flex",
 				flexWrap: "wrap",
-				gap: 2,
-				alignItems: "flex-start",
+				gap: `${spacingScale.md}px`,
+				alignItems: "flex-end",
 				justifyContent: "space-between",
-				mb: 3,
+				mb: `${spacingScale.xl}px`,
 			}}>
 			<Box sx={{ minWidth: 0 }}>
-				<Typography component="h1" variant="h5" sx={{ fontWeight: 600 }}>
+				<Typography component="h1" sx={{ ...typeScale.display }}>
 					{title}
 				</Typography>
 				{subtitle && (
-					<Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+					<Typography sx={{ ...typeScale.body, color: "text.secondary", mt: 1 }}>
 						{subtitle}
 					</Typography>
 				)}
 			</Box>
-			{actions && <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>{actions}</Box>}
+			{actions && (
+				<Box sx={{ display: "flex", gap: `${spacingScale.sm}px`, flexWrap: "wrap" }}>
+					{actions}
+				</Box>
+			)}
 		</Box>
 	);
 }

@@ -74,6 +74,16 @@ export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 };
 
 /**
+ * Categorical colours for charts, derived from the primary and the neutral ramp so a chart cannot
+ * invent its own bright green. Ordered by how often a series appears: the first two carry most
+ * charts.
+ */
+export const chartSeries: Record<ThemeMode, string[]> = {
+	light: ["#0E6E64", "#3C5B86", "#1E7F5C", "#B45309", "#6B7C78", "#8B5CF6"],
+	dark: ["#57CDB6", "#93B4E6", "#34D399", "#F5B544", "#7A8C89", "#A78BFA"],
+};
+
+/**
  * The rest of the design system, alongside the colour palette above: one place for the numbers
  * components used to spell out themselves. Motion values live here too, so a duration in a component
  * is a token name and not a magic number.

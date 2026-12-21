@@ -27,7 +27,11 @@ export default function DefaultLayout() {
 			<div className="content">
 				<MiniDrawer />
 				<main className="min-h-screen">
-					<Container sx={{ mt: 10, pb: 4, pl: { sm: 10, xs: 6 }, pr: { xs: 2 } }}>
+					{/* The mini drawer is 57px wide at xs and 65px from sm up, so the content starts
+					    clear of it instead of running underneath its icons. */}
+					<Container
+						maxWidth={false}
+						sx={{ mt: 10, pb: 4, pl: { xs: 9, sm: 10 }, pr: { xs: 2, sm: 3 } }}>
 						{state === "loading" && <Loading />}
 						<PageTransition key={location.pathname}>
 							<Outlet />

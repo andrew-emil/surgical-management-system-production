@@ -1,4 +1,5 @@
 import { Container, Typography, Button, Box } from "@mui/material";
+import { spacingScale, typeScale } from "../theme/tokens";
 import { Link as RouterLink } from "react-router-dom"; // If using React Router
 
 function NotFoundPage() {
@@ -14,18 +15,19 @@ function NotFoundPage() {
       }}
     >
       <Box sx={{ mb: 4 }}>
-        <Typography variant="h1" sx={{ fontSize: "6rem", fontWeight: "bold" }}>
+        <Typography
+          sx={{ ...typeScale.display, fontSize: "4rem", color: "primary.main" }}>
           404
         </Typography>
-        <Typography variant="h4" sx={{ mb: 2 }}>
-          Page Not Found
+        <Typography component="h1" sx={{ ...typeScale.title, mb: 1 }}>
+          Page not found
         </Typography>
-        <Typography variant="body1" sx={{ mb: 4 }}>
-          Oops! The page you are looking for does not exist.
+        <Typography sx={{ ...typeScale.body, color: "text.secondary", mb: `${spacingScale.xl}px` }}>
+          The page you were looking for does not exist, or it moved.
         </Typography>
       </Box>
 
-      <Box sx={{ display: "flex", gap: 2 }}>
+      <Box sx={{ display: "flex", gap: `${spacingScale.md}px` }}>
         <Button variant="contained" component={RouterLink} to="/">
           Go to Home
         </Button>

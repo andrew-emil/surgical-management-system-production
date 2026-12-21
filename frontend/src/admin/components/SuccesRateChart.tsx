@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Line } from "react-chartjs-2";
 import axiosClient from "../../axiosClient";
-import { Container, Skeleton, Typography } from "@mui/material";
+import { Container, Skeleton, Typography, useTheme } from "@mui/material";
+import { chartSeries, clinicalPalette, type ThemeMode } from "../../theme/tokens";
 import type { ChartData } from "chart.js";
 
 import {
@@ -26,6 +27,9 @@ ChartJS.register(
 );
 
 const SuccessRateChart = () => {
+	const theme = useTheme();
+	const mode = theme.palette.mode as ThemeMode;
+	const tokens = clinicalPalette[mode];
 	const [chartData, setChartData] = useState<ChartData<"line"> | null>(null);
 	const [loading, setLoading] = useState(true);
 
@@ -48,8 +52,10 @@ const SuccessRateChart = () => {
 							label: "Success Rate (%)",
 							data: data.map((item) => Number(item.successRate) * 100),
 							fill: false,
-							borderColor: "rgb(75, 192, 192)",
-							tension: 0.1,
+							borderColor: chartSeries[mode][0],
+							backgroundColor: chartSeries[mode][0],
+							tension: 0.25,
+							pointRadius: 3,
 						},
 					],
 				});
@@ -66,7 +72,8 @@ const SuccessRateChart = () => {
 		return () => {
 			active = false;
 		};
-	}, []);
+		// The series colour comes from the active mode, so a theme switch rebuilds the series.
+	}, [mode]);
 
 	if (loading) {
 		return (
@@ -82,7 +89,23 @@ const SuccessRateChart = () => {
 				Surgery Success Rates Over Time
 			</Typography>
 			{chartData ? (
-				<Line data={chartData} />
+				<Line
+					data={chartData}
+					options={{
+						responsive: true,
+						plugins: {
+							legend: {
+								labels: { color: tokens.textSecondary, boxWidth: 12, usePointStyle: true },
+							},
+						},
+						scales: {
+							x: { grid: { display: false }, ticks: { color: tokens.textMuted } },
+							y: {
+								grid: { color: tokens.borderSubtle },
+								ticks: { color: tokens.textMuted },
+							},
+						},
+					}} />
 			) : (
 				<Typography color="text.secondary">
 					No success-rate data available yet.

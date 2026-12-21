@@ -238,7 +238,7 @@ const AffiliationDetails = ({ affiliationId: affiliationIdProp }: AffiliationDet
 												void handleDeleteDepartment(department.id)
 											}
 											disabled={buttonLoading}>
-											<Delete sx={{ color: "red" }} />
+											<Delete sx={{ color: "error.main" }} />
 										</IconButton>
 									</>
 								}>

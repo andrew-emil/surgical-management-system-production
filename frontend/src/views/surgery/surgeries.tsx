@@ -5,11 +5,9 @@ import { Alert, AlertTitle } from "@mui/material";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import Checkbox from "@mui/material/Checkbox";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 import { alpha, useTheme } from "@mui/material/styles";
-import Switch from "@mui/material/Switch";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -205,7 +203,6 @@ export default function Surgeries() {
 	const [orderBy, setOrderBy] = React.useState<keyof SurgeryRow>("name");
 	const [selected, setSelected] = React.useState<string[]>([]);
 	const [page, setPage] = React.useState(0);
-	const [dense, setDense] = React.useState(false);
 	const [rowsPerPage, setRowsPerPage] = React.useState(5);
 
 	React.useEffect(() => {
@@ -371,7 +368,7 @@ export default function Surgeries() {
 						<Table
 							sx={{ minWidth: 750 }}
 							aria-label="Surgeries"
-							size={dense ? "small" : "medium"}>
+							size="medium">
 							<EnhancedTableHead
 								numSelected={selected.length}
 								order={order}
@@ -487,7 +484,7 @@ export default function Surgeries() {
 									);
 								})}
 								{!loading && rows.length > 0 && emptyRows > 0 && (
-									<TableRow style={{ height: (dense ? 33 : 53) * emptyRows }}>
+									<TableRow style={{ height: 53 * emptyRows }}>
 										<TableCell colSpan={9} />
 									</TableRow>
 								)}
@@ -499,7 +496,7 @@ export default function Surgeries() {
 							display: "flex",
 							flexWrap: "wrap",
 							alignItems: "center",
-							justifyContent: "space-between",
+							justifyContent: "flex-end",
 							px: `${spacingScale.md}px`,
 							borderTop: "1px solid",
 							borderColor: "divider",
@@ -515,16 +512,6 @@ export default function Surgeries() {
 								setRowsPerPage(Number.parseInt(event.target.value, 10));
 								setPage(0);
 							}}
-						/>
-						<FormControlLabel
-							control={
-								<Switch
-									checked={dense}
-									onChange={(event) => setDense(event.target.checked)}
-								/>
-							}
-							label="Dense padding"
-							sx={{ mr: `${spacingScale.md}px` }}
 						/>
 					</Box>
 				</Paper>

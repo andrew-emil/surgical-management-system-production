@@ -247,9 +247,13 @@ export default function Home() {
 										</Typography>
 									</Stack>
 
-									<Box sx={{ mt: `${spacingScale.md}px` }}>
-										<StarRating rating={surgery.stars ?? 0} />
-									</Box>
+									{/* A case with no rating gets no stars: five grey outlines read as noise, not as
+									    an empty state. */}
+									{(surgery.stars ?? 0) > 0 && (
+										<Box sx={{ mt: `${spacingScale.md}px` }}>
+											<StarRating rating={surgery.stars ?? 0} />
+										</Box>
+									)}
 
 									<Button
 										variant="text"

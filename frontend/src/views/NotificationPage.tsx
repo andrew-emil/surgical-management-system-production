@@ -1,11 +1,13 @@
 import { Circle } from "@mui/icons-material";
-import { Box, Container, List, ListItem } from "@mui/material";
+import { Box, Container, List, ListItem, Typography } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 
 import { markNotificationAsRead } from "../api/notifications";
 import { useNotifications } from "../hooks/useNotifications";
 import { checkNotificationType } from "../utils/checkNotificationType";
 import Notification from "./../components/Notification";
+import { PageHeader } from "../components/layout/PageHeader";
+import { radii, spacingScale, typeScale } from "../theme/tokens";
 
 /**
  * The list itself comes from the hook (React Query for the first page, SignalR for new ones), so
@@ -40,23 +42,42 @@ const NotificationPage = () => {
 
 	return (
 		<Container>
+			<PageHeader
+				title="Notifications"
+				subtitle={
+					unreadCount > 0
+						? `${unreadCount} unread`
+						: "Everything here has been read."
+				}
+			/>
+			{notifications.length === 0 && (
+				<Box sx={{ py: `${spacingScale.xxl}px`, textAlign: "center" }}>
+					<Typography sx={{ ...typeScale.subtitle }}>Nothing to catch up on</Typography>
+					<Typography sx={{ ...typeScale.body, color: "text.secondary", mt: 1 }}>
+						Updates about your cases will appear here.
+					</Typography>
+				</Box>
+			)}
 			<List
 				sx={{
-					boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.1)",
-					borderRadius: "8px",
+					backgroundColor: "background.paper",
+					boxShadow: "0 1px 2px rgba(13, 27, 25, 0.04), 0 12px 32px -20px rgba(13, 27, 25, 0.28)",
+					borderRadius: `${radii.lg}px`,
 					width: "100%",
 					margin: 0,
 					padding: 0,
+					overflow: "hidden",
 				}}>
 				{notifications.map((notification) => (
 					<ListItem
 						key={notification.id}
 						sx={{
-							borderBottom: "1px solid", borderColor: "divider",
+							borderBottom: "1px solid",
+							borderColor: "divider",
 							"&:last-child": {
 								borderBottom: "none",
 							},
-							padding: "1rem",
+							padding: `${spacingScale.md}px`,
 							alignItems: "flex-start",
 							cursor: "pointer",
 						}}

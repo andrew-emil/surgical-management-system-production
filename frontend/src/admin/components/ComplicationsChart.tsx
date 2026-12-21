@@ -10,8 +10,15 @@ import {
 	Legend,
 	type ChartData,
 } from "chart.js";
-import { Container, Skeleton, Typography } from "@mui/material";
+import { Box, Container, Skeleton, Typography, useTheme } from "@mui/material";
 import axiosClient from "../../axiosClient";
+import {
+	chartSeries,
+	clinicalPalette,
+	spacingScale,
+	typeScale,
+	type ThemeMode,
+} from "../../theme/tokens";
 
 ChartJS.register(
 	CategoryScale,
@@ -22,16 +29,13 @@ ChartJS.register(
 	Legend
 );
 
-const getRandomColor = () => {
-	const letters = "0123456789ABCDEF";
-	let color = "#";
-	for (let i = 0; i < 6; i += 1) {
-		color += letters[Math.floor(Math.random() * 16)];
-	}
-	return color;
-};
-
 const ComplicationChart = () => {
+	// Series colours come from the token ramp; a random colour per render made the chart the only
+	// place in the app with colours nobody chose.
+	const theme = useTheme();
+	const mode = theme.palette.mode as ThemeMode;
+	const tokens = clinicalPalette[mode];
+	const series = chartSeries[mode];
 	const [chartData, setChartData] = useState<ChartData<"bar"> | null>(null);
 	const [loading, setLoading] = useState(true);
 
@@ -54,7 +58,7 @@ const ComplicationChart = () => {
 					...new Set(timeSeries.map((item) => item.complication)),
 				];
 
-				const datasets = complicationTypes.map((complication) => ({
+				const datasets = complicationTypes.map((complication, index) => ({
 					label: complication,
 					data: dates.map((date) => {
 						const record = timeSeries.find(
@@ -62,7 +66,9 @@ const ComplicationChart = () => {
 						);
 						return record ? record.count : 0;
 					}),
-					backgroundColor: getRandomColor(),
+					backgroundColor: series[index % series.length],
+					borderRadius: 6,
+					maxBarThickness: 42,
 				}));
 
 				setChartData({ labels: dates, datasets });
@@ -79,7 +85,8 @@ const ComplicationChart = () => {
 		return () => {
 			active = false;
 		};
-	}, []);
+		// The series ramp follows the active mode, so a theme switch rebuilds the bars.
+	}, [series]);
 
 	if (loading) {
 		return (
@@ -90,32 +97,48 @@ const ComplicationChart = () => {
 	}
 
 	return (
-		<Container sx={{ marginY: "2rem" }}>
-			<Typography variant="h4" component="h2">
-				Monthly Complications by Type
+		<Box sx={{ py: `${spacingScale.lg}px` }}>
+			<Typography component="h2" sx={{ ...typeScale.title, mb: `${spacingScale.md}px` }}>
+				Monthly complications by type
 			</Typography>
 			{chartData ? (
 				<Bar
 					data={chartData}
 					options={{
 						plugins: {
-							title: { display: true, text: "Monthly Complications" },
 							tooltip: { mode: "index", intersect: false },
-							legend: { position: "top" },
+							legend: {
+								position: "top",
+								align: "end",
+								labels: {
+									color: tokens.textSecondary,
+									boxWidth: 10,
+									usePointStyle: true,
+								},
+							},
 						},
 						responsive: true,
 						scales: {
-							x: { stacked: true },
-							y: { stacked: true, beginAtZero: true },
+							x: {
+								stacked: true,
+								grid: { display: false },
+								ticks: { color: tokens.textMuted },
+							},
+							y: {
+								stacked: true,
+								beginAtZero: true,
+								grid: { color: tokens.borderSubtle },
+								ticks: { color: tokens.textMuted },
+							},
 						},
 					}}
 				/>
 			) : (
-				<Typography color="text.secondary">
+				<Typography sx={{ ...typeScale.body, color: "text.secondary" }}>
 					No complication data available yet.
 				</Typography>
 			)}
-		</Container>
+		</Box>
 	);
 };
 

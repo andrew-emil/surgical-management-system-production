@@ -5,6 +5,8 @@ import Typography from "@mui/material/Typography";
 import { useLoaderData } from "react-router";
 import { useNavigate } from "react-router-dom";
 import { FormButton } from "../../components/StyledComponents";
+import { PageHeader } from "../../components/layout/PageHeader";
+import { spacingScale } from "../../theme/tokens";
 
 /** One row of GET /api/surgeries/open-slots, mapped by fetchSurgeriesWithOpenSlots. */
 interface OpenSlotSurgery {
@@ -47,13 +49,17 @@ export default function OpenSlotsSurgeries() {
 	const navigate = useNavigate();
 
 	return (
-		<Container sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+		<Container sx={{ display: "flex", flexDirection: "column", gap: `${spacingScale.md}px` }}>
+			<PageHeader
+				title="Open slots"
+				subtitle="Cases with room for another team member."
+			/>
 			{openSlots.length > 0 ? (
 				openSlots.map((surgery) => {
 					return (
 						<Card
 							key={surgery.id}
-							sx={{ width: "100%", borderRadius: 3, boxShadow: 3, p: 2 }}>
+							sx={{ width: "100%", p: `${spacingScale.lg}px` }}>
 							<CardHeader
 								title={surgery.title ?? surgery.name}
 								subheader={surgery.affiliationName}
@@ -95,7 +101,12 @@ export default function OpenSlotsSurgeries() {
 					);
 				})
 			) : (
-				<Typography>No available slots</Typography>
+				<Box sx={{ py: `${spacingScale.xxl}px`, textAlign: "center" }}>
+					<Typography sx={{ fontWeight: 600 }}>No open slots right now</Typography>
+					<Typography color="text.secondary" sx={{ mt: 1 }}>
+						Cases appear here once they are scheduled with a free place on the team.
+					</Typography>
+				</Box>
 			)}
 		</Container>
 	);
