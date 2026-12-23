@@ -7,32 +7,33 @@ import {
 	Skeleton,
 } from "@mui/material";
 import { useState } from "react";
-import { useLoaderData, useNavigate, useNavigation } from "react-router";
-import { deleteSurgicalRole } from "../../services/apiSurgicalRole";
+import { useNavigate } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { deleteSurgicalRole, fetchSurgicalRoles } from "../../services/apiSurgicalRole";
+import { queryKeys } from "../../api/queryClient";
 import type { SurgicalRole } from "../../types/api";
 import { DataTable, PageHeader } from "../../components/layout";
 import FeedbackForm from "./../../components/FeedbackForm";
 
 const SurgicalRolePage = () => {
-	const navigation = useNavigation();
 	const navigate = useNavigate();
-	// The loader answers { surgicalRoles } or { error }; the page used to hand that whole object to
-	// the table as rows, which crashed the route on "t.map is not a function".
-	const loaderData = useLoaderData() as
-		| { surgicalRoles: SurgicalRole[] }
-		| { error: string };
-
-	const [surgicalRoles, setSurgicalRoles] = useState<SurgicalRole[]>(
-		"surgicalRoles" in loaderData ? loaderData.surgicalRoles : []
-	);
-	const [feedback, setFeedback] = useState({
-		message: "",
-		error: "error" in loaderData ? loaderData.error : "",
+	const queryClient = useQueryClient();
+	// The list is a React Query: the route has no loader, and a delete invalidates the query rather
+	// than patching state the server would disagree with on the next load.
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.surgicalRoles,
+		queryFn: async () => {
+			const result = await fetchSurgicalRoles();
+			if ("error" in result) throw new Error(result.error);
+			return result.surgicalRoles;
+		},
 	});
+
+	const [feedback, setFeedback] = useState({ message: "", error: "" });
 	const [deletingId, setDeletingId] = useState<number | null>(null);
 
-	const isLoading = navigation.state === "loading";
-	const isIdle = navigation.state === "idle";
+	const isLoading = rolesQuery.isPending;
+	const isIdle = !rolesQuery.isFetching;
 
 	const handleDeleteRole = async (roleId: number) => {
 		setDeletingId(roleId);
@@ -43,7 +44,7 @@ const SurgicalRolePage = () => {
 			return;
 		}
 		setFeedback({ message: response.message, error: "" });
-		setSurgicalRoles((prev) => prev.filter((role) => role.id !== roleId));
+		await queryClient.invalidateQueries({ queryKey: queryKeys.surgicalRoles });
 		setDeletingId(null);
 	};
 
@@ -85,8 +86,10 @@ const SurgicalRolePage = () => {
 					),
 				},
 			]}
-			rows={surgicalRoles}
+			rows={rolesQuery.data ?? []}
 			getRowId={(role: SurgicalRole) => role.id}
+			error={rolesQuery.error?.message ?? null}
+			onRetry={() => void rolesQuery.refetch()}
 			emptyMessage="No surgical roles were found."
 		/>
 	);

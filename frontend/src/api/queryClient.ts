@@ -14,6 +14,23 @@ export const queryKeys = {
 		["departments", affiliationId] as const,
 	profile: ["users", "profile"] as const,
 	trainingProgress: ["users", "training-progress"] as const,
+	procedureTypes: ["procedure-types"] as const,
+	surgicalRoles: ["surgical-roles"] as const,
+	openSlots: ["surgeries", "open-slots"] as const,
+	rolePermissions: (roleId: number | null) => ["roles", "permissions", roleId] as const,
+	roleRequirements: ["users", "role-requirements"] as const,
+	surgeries: (scope: string) => ["surgeries", scope] as const,
+	surgery: (id: string | undefined) => ["surgeries", "detail", id] as const,
+	surgeryRequests: (id: string | undefined) => ["surgeries", "requests", id] as const,
+	surgeryRatings: (id: string | undefined) => ["surgeries", "ratings", id] as const,
+	audit: (page: number) => ["audit", page] as const,
+	users: (page: number, status: string) => ["users", "list", page, status] as const,
+	pendingUsers: ["users", "pending"] as const,
+	equipments: ["equipments"] as const,
+	dashboardCounts: ["dashboard", "counts"] as const,
+	successRates: ["dashboard", "success-rates"] as const,
+	complicationTrends: ["dashboard", "complication-trends"] as const,
+	affiliation: (id: number | null) => ["affiliations", id] as const,
 };
 
 export const queryClient = new QueryClient({

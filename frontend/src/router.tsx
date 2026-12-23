@@ -50,14 +50,11 @@ import SurgicalRolePage from "./views/surgical-roles/SurgicalRoles";
 import Error from "./Error";
 
 //loaders
-import { openSlotsLoader } from "./loaders/openSlotsLoader";
-import { procedureTypePageLoader } from "./loaders/procedureTypePageLoader";
 import { requestManagementLoader } from "./loaders/requestManagementLoader";
 import { requestPageLoader } from "./loaders/requestPageLoader";
 import { roleAssignmentLoader } from "./loaders/roleAssignmentLoader";
 import { roleManagementLoader } from "./loaders/roleManagementLoader";
 import { loader as surgeryDetailsLoader } from "./loaders/surgeryDetailsLoader";
-import { surgicalRolePageLoader } from "./loaders/surgicalRolePageLoader";
 
 //actions
 import { createEquipmentAction } from "./actions/createEquipmentAction";
@@ -119,7 +116,6 @@ const router = createBrowserRouter([
 			{
 				path: "/surgeries-open-slots",
 				element: <OpenSlotsSurgeries />,
-				loader: openSlotsLoader,
 			},
 			{
 				path: "/surgeries-request/:id",
@@ -158,7 +154,6 @@ const router = createBrowserRouter([
 			{
 				path: "/surgical-roles",
 				element: <SurgicalRolePage />,
-				loader: surgicalRolePageLoader,
 			},
 			{ path: "/surgical-roles/add", element: <AddSurgicalRole /> },
 			{ path: "/surgical-roles/edit", element: <EditSurgicalRole /> },
@@ -166,7 +161,6 @@ const router = createBrowserRouter([
 			{
 				path: "/procedure-types",
 				element: <ProcedureTypePage />,
-				loader: procedureTypePageLoader,
 			},
 			{ path: "/procedure-types/add", element: <AddProcedureType /> },
 			{ path: "/procedure-types/edit", element: <EditProcedureType /> },

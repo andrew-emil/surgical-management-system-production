@@ -2,11 +2,13 @@ import { Box, CardHeader, Container, Divider } from "@mui/material";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Typography from "@mui/material/Typography";
-import { useLoaderData } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { FormButton } from "../../components/StyledComponents";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { spacingScale } from "../../theme/tokens";
+import { fetchSurgeriesWithOpenSlots } from "../../services/apiSurgery";
+import { queryKeys } from "../../api/queryClient";
 
 /** One row of GET /api/surgeries/open-slots, mapped by fetchSurgeriesWithOpenSlots. */
 interface OpenSlotSurgery {
@@ -23,11 +25,6 @@ interface OpenSlotSurgery {
 	time?: string;
 }
 
-interface OpenSlotsLoaderData {
-	surgeries?: OpenSlotSurgery[];
-	pagination?: unknown;
-}
-
 const formatWhen = (surgery: OpenSlotSurgery) => {
 	const raw = surgery.scheduledStartAt ?? surgery.date;
 	if (!raw) return "";
@@ -40,12 +37,13 @@ const formatWhen = (surgery: OpenSlotSurgery) => {
 };
 
 export default function OpenSlotsSurgeries() {
-	// The loader answers with the paged envelope ({ surgeries, pagination }); reading it as a bare
-	// array left .length undefined and the screen said "No available slots" over real rows.
-	const loaderData = useLoaderData() as OpenSlotsLoaderData | OpenSlotSurgery[];
-	const openSlots: OpenSlotSurgery[] = Array.isArray(loaderData)
-		? loaderData
-		: (loaderData?.surgeries ?? []);
+	// A React Query now: the route has no loader, and the screen has its own loading and error
+	// states instead of inheriting the router's.
+	const openSlotsQuery = useQuery({
+		queryKey: queryKeys.openSlots,
+		queryFn: async () => (await fetchSurgeriesWithOpenSlots()).surgeries,
+	});
+	const openSlots = (openSlotsQuery.data ?? []) as unknown as OpenSlotSurgery[];
 	const navigate = useNavigate();
 
 	return (
@@ -54,6 +52,16 @@ export default function OpenSlotsSurgeries() {
 				title="Open slots"
 				subtitle="Cases with room for another team member."
 			/>
+			{openSlotsQuery.isPending && (
+				<Typography variant="body1" color="text.secondary">
+					Loading open slots…
+				</Typography>
+			)}
+			{openSlotsQuery.error && (
+				<Typography variant="body1" color="error">
+					{openSlotsQuery.error.message}
+				</Typography>
+			)}
 			{openSlots.length > 0 ? (
 				openSlots.map((surgery) => {
 					return (

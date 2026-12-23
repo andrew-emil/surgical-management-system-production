@@ -5,26 +5,31 @@ import {
 	IconButton,
 } from "@mui/material";
 import { useState } from "react";
-import { useLoaderData, useNavigate, useNavigation } from "react-router";
+import { useNavigate } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataTable, PageHeader } from "../../components/layout";
 import FeedbackForm from "../../components/FeedbackForm";
 import TableLoading from "../../components/TableLoading";
-import { deleteProcedureType } from "../../services/apiProcedureType";
+import { deleteProcedureType, getAllProcedureTypes } from "../../services/apiProcedureType";
+import { queryKeys } from "../../api/queryClient";
 import type { ProcedureType } from "../../types/api";
 
 const ProcedureTypePage = () => {
-	// The loader answers with either { procedureTypes } or { error }; treating that union as an
-	// array is what made this page crash with "t.map is not a function" on a cold load.
-	const loaderData = useLoaderData() as
-		| { procedureTypes?: ProcedureType[]; error?: string }
-		| undefined;
-	const loaderError = loaderData && "error" in loaderData ? loaderData.error : "";
-	const procedureTypes = loaderData?.procedureTypes ?? [];
+	// The list is a React Query: the route no longer has a loader, and a delete invalidates the
+	// query instead of patching local state that the server would disagree with on the next load.
+	const queryClient = useQueryClient();
 	const [loading, setLoading] = useState(false);
-	const [ProcedureTypeState, setProcedureTypes] = useState<ProcedureType[]>(procedureTypes);
-	const [feedback, setFeedback] = useState({ error: loaderError ?? "", message: "" });
+	const [feedback, setFeedback] = useState({ error: "", message: "" });
 	const navigate = useNavigate();
-	const navigation = useNavigation();
+
+	const procedureTypesQuery = useQuery({
+		queryKey: queryKeys.procedureTypes,
+		queryFn: async () => {
+			const result = await getAllProcedureTypes();
+			if ("error" in result) throw new Error(result.error);
+			return result.procedureTypes;
+		},
+	});
 
 	const handleAdd = () => navigate("/procedure-types/add");
 	const handleEdit = (id: number | string) =>
@@ -39,11 +44,11 @@ const ProcedureTypePage = () => {
 			return;
 		}
 		setFeedback({ message: response.message, error: "" });
-		setProcedureTypes((prev) => prev.filter((type) => type.id !== id));
+		await queryClient.invalidateQueries({ queryKey: queryKeys.procedureTypes });
 		setLoading(false);
 	};
 
-	if (navigation.state === "loading") {
+	if (procedureTypesQuery.isPending) {
 		return <TableLoading />;
 	}
 
@@ -89,8 +94,10 @@ const ProcedureTypePage = () => {
 						),
 					},
 				]}
-				rows={ProcedureTypeState}
+				rows={procedureTypesQuery.data ?? []}
 				getRowId={(proc: ProcedureType) => proc.id}
+				error={procedureTypesQuery.error?.message ?? null}
+				onRetry={() => void procedureTypesQuery.refetch()}
 				emptyMessage="No procedure types yet."
 			/>
 		</Container>
