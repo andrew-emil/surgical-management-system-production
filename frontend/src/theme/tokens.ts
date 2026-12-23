@@ -364,7 +364,9 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 					root: {
 						"& .MuiTableCell-root": {
 							borderBottom: `1px solid ${tokens.borderSubtle}`,
-							color: tokens.textMuted,
+							// textMuted fails 4.5:1 at 12px on both surfaces (3.9:1 light, 4.2:1 dark);
+							// textSecondary measures 6.6:1 and 6.9:1.
+							color: tokens.textSecondary,
 							fontSize: "0.75rem",
 							fontWeight: 600,
 							letterSpacing: "0.08em",

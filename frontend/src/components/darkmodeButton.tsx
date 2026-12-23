@@ -28,7 +28,11 @@ export default function DarkModeButton({ className = "", compact = false }: Dark
 			type="button"
 			onClick={handleToggle}
 			aria-pressed={isDarkMode}
-			aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+			// The name carries the visible words as well as the action: axe flags a name that does not
+			// contain the text on screen (label-content-name-mismatch).
+			aria-label={
+				isDarkMode ? "Dark Mode: switch to light mode" : "Light Mode: switch to dark mode"
+			}
 			className={`tactile-press group inline-flex items-center gap-2.5 rounded-full border border-line bg-surface text-xs font-medium text-ink shadow-surface hover:border-line-strong hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand ${
 				compact ? "justify-center p-1.5" : "px-3 py-1.5"
 			} ${className}`}>

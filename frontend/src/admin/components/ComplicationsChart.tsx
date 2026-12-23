@@ -89,6 +89,8 @@ const ComplicationChart = () => {
 			</Typography>
 			{chartData ? (
 				<Bar
+				role="img"
+				aria-label="Complication counts by type"
 					data={chartData}
 					options={{
 						plugins: {

@@ -83,6 +83,8 @@ const SuccessRateChart = () => {
 			</Typography>
 			{chartData ? (
 				<Line
+				role="img"
+				aria-label="Success rate by month"
 					data={chartData}
 					options={{
 						responsive: true,

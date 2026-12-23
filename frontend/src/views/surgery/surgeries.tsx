@@ -585,9 +585,6 @@ export default function Surgeries() {
 										<TableRow
 											hover
 											onClick={(event) => handleClick(event, row.id)}
-											role="checkbox"
-											aria-checked={isItemSelected}
-											tabIndex={-1}
 											key={row.id}
 											selected={isItemSelected}
 											sx={{ cursor: "pointer" }}>
@@ -632,6 +629,7 @@ export default function Surgeries() {
 											</TableCell>
 											<TableCell align="right" sx={{ width: "10px" }}>
 												<IconButton
+													aria-label={`Edit case ${row.name ?? row.id}`}
 													onClick={(event) => {
 														event.stopPropagation();
 														window.location.href = `/edit-surgery?id=${row.id}`;
@@ -641,6 +639,7 @@ export default function Surgeries() {
 											</TableCell>
 											<TableCell align="right" sx={{ width: "10px" }}>
 												<IconButton
+													aria-label={`Post case ${row.name ?? row.id}`}
 													onClick={(event) => {
 														event.stopPropagation();
 														window.location.href = `/post-surgery?id=${row.id}`;
