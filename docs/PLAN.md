@@ -348,12 +348,37 @@ two pieces and the write path is the real work. Row 7 is a day of LINQ and a dec
 "success rate" means per month. If it has to be cut, cut row 7 first and row 6's write path second;
 rows 1-5 are what makes the admin screens usable.
 
-## 12. Phase 5: the UI system, motion, accessibility, and rewiring the screens (proposed)
+## 12. Phase 5: the UI system, motion, accessibility, and rewiring the screens (landed)
 
-Status: proposed. No code written. The phase table in section 8 describes this as "UI system + motion,
-design tokens only, a11y pass", which understates it: phase 5 is also the phase that points the admin
-and dashboard screens at the seven surfaces phase 4.5 built, because they are the screens that read
-them. That row is updated to say so.
+Status: landed 23 Dec, with one evidence item outstanding. Pieces 1 to 4a and the rewiring are in the
+tree; what is left is a Lighthouse re-run against the current build (see the end of this section).
+
+- Piece 1, tokens: `df1cd94`. Colour, spacing, radius, elevation, type scale and motion durations all
+  live in `theme/tokens.ts`, and no file outside it holds a hex value (checked: `grep -rE
+  "#[0-9a-fA-F]{6}" src` returns hits in the token file only).
+- Piece 2, layout primitives and admin chrome: `79c5798` and `ca5f677`. AppShell, PageHeader and
+  DataTable are the shell; Toolpad is out of `package.json`. The admin bar also carries the theme
+  toggle and the account menu now: until `ca5f677` an admin could not switch theme or sign out from
+  `/admin` at all.
+- Piece 3, motion: `dd38c05`. Every row of the table above is implemented from the token file, and the
+  stagger is measured in a browser (nine cards, five still mid-flight at 520ms; zero in
+  `prefers-reduced-motion: reduce`). One deliberate deviation: the drawer is persistent, so its open
+  and close is a width change and the "spring" is a 250ms critically damped easing rather than a JS
+  spring on x, which would be a layout pass every frame.
+- Piece 4, accessibility, and 4a the OTP screen: `7b7c380`, `5b5809b`, `58fbb4b`, `3547a62`. axe over
+  the six flows in both themes: 12 of 12 combinations, 0 WCAG 2.1 A/AA violations. Evidence in
+  `docs/screens/phase5/`.
+- Piece 5, rewiring: done as the React Query work in phase 3 (`6dcdbbe` to `3283ae1`), which moved
+  every screen's read onto the API surfaces rather than adding a second pass over the same screens.
+- Piece 6, evidence: screenshots of the six flows in both themes in `docs/screens/phase5/`, and
+  `axe-report.json` alongside them. Outstanding: Lighthouse itself was last run on 22 Dec (score 1.00,
+  `docs/screens/phase5/lighthouse/`) and has not been re-run against the current build, because the
+  tool is not installed in this environment. The axe rule set is the one Lighthouse's accessibility
+  category scores, so the number is expected to hold, but it is not measured.
+
+The phase table in section 8 describes this as "UI system + motion, design tokens only, a11y pass",
+which understates it: phase 5 is also the phase that points the admin and dashboard screens at the
+seven surfaces phase 4.5 built, because they are the screens that read them.
 
 What exists today, measured rather than assumed:
 
