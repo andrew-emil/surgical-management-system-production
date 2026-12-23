@@ -65,6 +65,8 @@ import AssignmentIndTwoTone from "@mui/icons-material/AssignmentIndTwoTone";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import CallToActionIcon from "@mui/icons-material/CallToAction";
 import Person from "@mui/icons-material/Person";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../api/queryClient";
 import ThreePIcon from "@mui/icons-material/ThreeP";
 
 // Wide enough for the longest label ("Requests Management") at 16px with the icon and the
@@ -385,7 +387,16 @@ export default function MiniDrawer() {
 		void logout();
 	};
 
-	const [userData, setUserData] = React.useState<DrawerUser | null>(null);
+	// GET /api/users answers the profile object itself; the old code read .user off it, so the
+	// avatar was always the fallback icon.
+	const profileQuery = useQuery({
+		queryKey: queryKeys.profile,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<DrawerUser>("/users");
+			return data;
+		},
+	});
+	const userData = profileQuery.data ?? null;
 	const { user } = useStateContext();
 	const { notifications, unreadCount, setNotifications, setUnreadCount } =
 		useNotifications();
@@ -413,19 +424,8 @@ export default function MiniDrawer() {
 		</Menu>
 	);
 	const mobileMenuId = "primary-search-account-menu-mobile";
-	React.useEffect(() => {
-		const fetchData = async () => {
-			const response = await axiosClient.get("/users", {
-				withCredentials: true,
-			});
-			const { data } = response;
-			setUserData(data.user);
-		};
-
-		// Notifications come from useNotifications (GET /api/notifications), not from a second fetch
-		// here: /notification/{userId} does not exist and the duplicate call only produced a 404.
-		fetchData();
-	}, [setNotifications, setUnreadCount, user]);
+	// Notifications come from useNotifications (GET /api/notifications), not from a second fetch
+	// here: /notification/{userId} does not exist and the duplicate call only produced a 404.
 	const renderMobileMenu = (
 		<Menu
 			anchorEl={mobileMoreAnchorEl}
@@ -522,20 +522,18 @@ export default function MiniDrawer() {
 		}
 	};
 
-	const [userSurgeries, setUserSurgeries] = React.useState<SurgeryOption[]>([]);
-	React.useEffect(() => {
-		const fetchData = async () => {
-			const response = await axiosClient.get("/surgeries", {
-				withCredentials: true,
-			});
-			const { data } = response;
-			// GET /api/surgeries answers a paged list; the drawer's search reads title and id.
-			const rows =
-				(data as { items?: Array<{ id: string; title: string }> }).items ?? [];
-			setUserSurgeries(rows.map((row) => ({ id: row.id, name: row.title })));
-		};
-		fetchData();
-	}, []);
+	// The search's options: GET /api/surgeries answers a paged list, so the drawer reads title and
+	// id from its items.
+	const surgeriesQuery = useQuery({
+		queryKey: queryKeys.surgeries("search"),
+		queryFn: async () => {
+			const { data } = await axiosClient.get<{ items?: Array<{ id: string; title: string }> }>(
+				"/surgeries"
+			);
+			return (data.items ?? []).map((row) => ({ id: row.id, name: row.title }));
+		},
+	});
+	const userSurgeries: SurgeryOption[] = surgeriesQuery.data ?? [];
 
 	const filterOptions = (
 		options: SurgeryOption[],
