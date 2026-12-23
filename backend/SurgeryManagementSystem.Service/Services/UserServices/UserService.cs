@@ -472,22 +472,49 @@ public class UserService(
 
         int totalCount = await query.CountAsync(ct);
 
-        // Materialised before mapping: AccountStatus is stored through a value converter, so its
-        // name has to be produced in memory rather than translated into SQL.
-        List<User> users = await query
-            .Include(u => u.Role)
-            .Include(u => u.Department)
-            .Include(u => u.Affiliation)
+        // The ten fields the admin list shows, not the user row and its three joins: the entity
+        // version carried the password hash, token version, lockout state and timestamps of every
+        // user plus every column of their role, department and affiliation. AccountStatus is
+        // projected as the enum and named in memory, because it is behind a value converter.
+        var rows = await query
             .OrderBy(u => u.FirstName)
             .ThenBy(u => u.LastName)
             .Skip((requestedPage - 1) * requestedSize)
             .Take(requestedSize)
+            .Select(u => new
+            {
+                u.Id,
+                u.FirstName,
+                u.LastName,
+                u.Email,
+                u.PhoneNumber,
+                RoleName = u.Role == null ? null : u.Role.Name,
+                DepartmentName = u.Department == null ? null : u.Department.Name,
+                DepartmentIsDeleted = u.Department == null ? false : u.Department.IsDeleted,
+                AffiliationName = u.Affiliation == null ? null : u.Affiliation.Name,
+                AffiliationIsDeleted = u.Affiliation == null ? false : u.Affiliation.IsDeleted,
+                u.AccountStatus,
+                u.LastLoginAt,
+            })
             .ToListAsync(ct);
 
         int totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)requestedSize);
 
         return new PagedResult<AdminUserDto>(
-            users.Select(MapToAdminUser).ToList(),
+            rows.Select(u => new AdminUserDto(
+                    u.Id,
+                    u.FirstName,
+                    u.LastName,
+                    $"{u.FirstName} {u.LastName}".Trim(),
+                    u.Email,
+                    u.PhoneNumber,
+                    u.RoleName,
+                    u.DepartmentIsDeleted ? null : u.DepartmentName,
+                    u.AffiliationIsDeleted ? null : u.AffiliationName,
+                    u.AccountStatus.ToString(),
+                    u.LastLoginAt
+                ))
+                .ToList(),
             totalCount,
             requestedPage,
             requestedSize,
