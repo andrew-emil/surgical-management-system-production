@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import { Alert, Box, Button, Container, IconButton, Snackbar } from "@mui/material";
 import { Add, Delete, Edit } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
@@ -27,32 +29,28 @@ interface RolesPageProps {
 const RolesPage = ({ navigate: navigateProp }: RolesPageProps = {}) => {
 	const routerNavigate = useNavigate();
 	const navigate = navigateProp ?? ((path: string) => routerNavigate(path));
-	const [roles, setRoles] = useState<RoleRow[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [loadError, setLoadError] = useState<string | null>(null);
 	const [deletingId, setDeletingId] = useState<number | null>(null);
 	const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(
 		null
 	);
 
-	const load = useCallback(async () => {
-		setLoading(true);
-		setLoadError(null);
-		try {
+	// The list is a React Query: a delete invalidates it instead of reloading through a callback.
+	const queryClient = useQueryClient();
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.roles,
+		queryFn: async () => {
 			// The API answers a bare array; the old code read `data.data` and drew nothing.
 			const { data } = await axiosClient.get<RoleRow[] | { data?: RoleRow[] }>("/roles");
-			setRoles(Array.isArray(data) ? data : (data.data ?? []));
-		} catch (caught) {
-			setLoadError(getApiMessage(caught, "The roles could not be loaded."));
-			setRoles([]);
-		} finally {
-			setLoading(false);
-		}
-	}, []);
+			return Array.isArray(data) ? data : (data.data ?? []);
+		},
+	});
+	const roles = rolesQuery.data ?? [];
+	const loading = rolesQuery.isPending;
+	const loadError = rolesQuery.error
+		? getApiMessage(rolesQuery.error, "The roles could not be loaded.")
+		: null;
 
-	useEffect(() => {
-		void load();
-	}, [load]);
+	const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.roles });
 
 	const handleDelete = async (role: RoleRow) => {
 		setDeletingId(role.id);

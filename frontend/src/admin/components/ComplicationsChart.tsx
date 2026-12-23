@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import { Bar } from "react-chartjs-2";
 import {
 	Chart as ChartJS,
@@ -36,59 +38,43 @@ const ComplicationChart = () => {
 	const mode = theme.palette.mode as ThemeMode;
 	const tokens = clinicalPalette[mode];
 	const series = chartSeries[mode];
-	const [chartData, setChartData] = useState<ChartData<"bar"> | null>(null);
-	const [loading, setLoading] = useState(true);
+	// A React Query now: the card owns its loading and empty states, and a remount inside the stale
+	// window does not re-fetch the same points.
+	const trendsQuery = useQuery({
+		queryKey: queryKeys.complicationTrends,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<
+				Array<{ date: string; complication: string; count: number }>
+			>("/dashboard/complication-trends");
+			return Array.isArray(data) ? data : [];
+		},
+	});
 
-	useEffect(() => {
-		let active = true;
+	const chartData = useMemo<ChartData<"bar"> | null>(() => {
+		const timeSeries = trendsQuery.data ?? [];
+		if (timeSeries.length === 0) return null;
 
-		const fetchChartData = async () => {
-			try {
-				// GET /api/dashboard/complication-trends answers a flat list of
-				// { date, complication, count } points.
-				const { data } = await axiosClient.get<
-					Array<{ date: string; complication: string; count: number }>
-				>("/dashboard/complication-trends");
+		const dates = [...new Set(timeSeries.map((item) => item.date))].sort();
+		const complicationTypes = [...new Set(timeSeries.map((item) => item.complication))];
 
-				const timeSeries = Array.isArray(data) ? data : [];
-				if (!active || timeSeries.length === 0) return;
+		const datasets = complicationTypes.map((complication, index) => ({
+			label: complication,
+			data: dates.map((date) => {
+				const record = timeSeries.find(
+					(item) => item.date === date && item.complication === complication
+				);
+				return record ? record.count : 0;
+			}),
+			backgroundColor: series[index % series.length],
+			borderRadius: 6,
+			maxBarThickness: 42,
+		}));
 
-				const dates = [...new Set(timeSeries.map((item) => item.date))].sort();
-				const complicationTypes = [
-					...new Set(timeSeries.map((item) => item.complication)),
-				];
-
-				const datasets = complicationTypes.map((complication, index) => ({
-					label: complication,
-					data: dates.map((date) => {
-						const record = timeSeries.find(
-							(item) => item.date === date && item.complication === complication
-						);
-						return record ? record.count : 0;
-					}),
-					backgroundColor: series[index % series.length],
-					borderRadius: 6,
-					maxBarThickness: 42,
-				}));
-
-				setChartData({ labels: dates, datasets });
-			} catch {
-				// No chart data: the card says so rather than drawing an empty axis.
-				if (active) setChartData(null);
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchChartData();
-
-		return () => {
-			active = false;
-		};
+		return { labels: dates, datasets };
 		// The series ramp follows the active mode, so a theme switch rebuilds the bars.
-	}, [series]);
+	}, [trendsQuery.data, series]);
 
-	if (loading) {
+	if (trendsQuery.isPending) {
 		return (
 			<Container>
 				<Skeleton variant="rectangular" height={500} sx={{ marginY: "1rem" }} />

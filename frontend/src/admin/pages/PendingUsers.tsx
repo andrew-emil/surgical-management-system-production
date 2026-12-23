@@ -8,7 +8,9 @@ import {
 	Skeleton,
 	Typography,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 
 import { PageHeader } from "../../components/layout";
 import axiosClient from "./../../axiosClient";
@@ -29,28 +31,24 @@ interface PendingUser {
 }
 
 const PendingUsers = () => {
-	const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
-	const [loading, setLoading] = useState(true);
+	const queryClient = useQueryClient();
+	const pendingQuery = useQuery({
+		queryKey: queryKeys.pendingUsers,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<PendingUser[]>("/users/pending");
+			return data;
+		},
+	});
+	const pendingUsers = pendingQuery.data ?? [];
+	const loading = pendingQuery.isPending;
 	const [rejectingUserId, setRejectingUserId] = useState<string | null>(null);
 	const [rejectionReason, setRejectionReason] = useState("");
 	const [buttonLoading, setButtonLoading] = useState(false);
 	const [message, setMessage] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
-	const loadPendingUsers = async () => {
-		try {
-			const { data } = await axiosClient.get<PendingUser[]>("/users/pending");
-			setPendingUsers(data);
-		} catch (caught) {
-			setError(getApiMessage(caught, "The pending registrations could not be loaded."));
-		} finally {
-			setLoading(false);
-		}
-	};
-
-	useEffect(() => {
-		void loadPendingUsers();
-	}, []);
+	const refresh = () =>
+		queryClient.invalidateQueries({ queryKey: queryKeys.pendingUsers });
 
 	const handleApprove = async (userId: string) => {
 		setButtonLoading(true);
@@ -61,7 +59,7 @@ const PendingUsers = () => {
 			const { data } = await axiosClient.post<{ message?: string }>(
 				`/users/${userId}/approve`
 			);
-			setPendingUsers((prev) => prev.filter((user) => user.id !== userId));
+			await refresh();
 			setMessage(data.message ?? "Registration approved");
 		} catch (caught) {
 			setError(getApiMessage(caught, "The registration could not be approved."));
@@ -80,7 +78,7 @@ const PendingUsers = () => {
 				`/users/${userId}/reject`,
 				{ reason: rejectionReason || undefined }
 			);
-			setPendingUsers((prev) => prev.filter((user) => user.id !== userId));
+			await refresh();
 			setMessage(data.message ?? "Registration rejected");
 			setRejectingUserId(null);
 			setRejectionReason("");
