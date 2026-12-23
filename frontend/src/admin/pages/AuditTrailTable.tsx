@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import {
 	Box,
 	Button,
@@ -62,16 +64,11 @@ const AuditTrailTable = () => {
 	const [query, setQuery] = useState({ action: "", from: "", to: "" });
 	const [applied, setApplied] = useState({ action: "", from: "", to: "" });
 	const [page, setPage] = useState(1);
-	const [rows, setRows] = useState<AuditRow[]>([]);
-	const [totalCount, setTotalCount] = useState(0);
-	const [totalPages, setTotalPages] = useState(1);
-	const [loading, setLoading] = useState(true);
-	const [loadError, setLoadError] = useState<string | null>(null);
-
-	const load = useCallback(async () => {
-		setLoading(true);
-		setLoadError(null);
-		try {
+	// The page is a query keyed by page and filters, so changing a filter is a new query rather than
+	// a callback that reloads the table by hand.
+	const auditQuery = useQuery({
+		queryKey: [...queryKeys.audit(page), applied.action, applied.from, applied.to],
+		queryFn: async () => {
 			// GET /api/audit?action&from&to&page&pageSize. The old code called /admin/audit with
 			// startDate/endDate, read { results, pagination }, and only fetched once all three
 			// filters were set, so the screen was empty on arrival.
@@ -80,21 +77,17 @@ const AuditTrailTable = () => {
 			if (applied.from) params.from = new Date(`${applied.from}T00:00:00`).toISOString();
 			if (applied.to) params.to = new Date(`${applied.to}T23:59:59`).toISOString();
 			const { data } = await axiosClient.get<PagedAudit>("/audit", { params });
-			setRows(data.items ?? []);
-			setTotalCount(data.totalCount ?? 0);
-			setTotalPages(Math.max(1, data.totalPages ?? 1));
-		} catch (caught) {
-			setLoadError(getApiMessage(caught, "The audit trail could not be loaded."));
-			setRows([]);
-			setTotalCount(0);
-		} finally {
-			setLoading(false);
-		}
-	}, [applied, page]);
+			return data;
+		},
+	});
 
-	useEffect(() => {
-		void load();
-	}, [load]);
+	const rows = auditQuery.data?.items ?? [];
+	const totalCount = auditQuery.data?.totalCount ?? 0;
+	const totalPages = Math.max(1, auditQuery.data?.totalPages ?? 1);
+	const loading = auditQuery.isPending;
+	const loadError = auditQuery.error
+		? getApiMessage(auditQuery.error, "The audit trail could not be loaded.")
+		: null;
 
 	const columns: Array<DataTableColumn<AuditRow>> = [
 		{
@@ -188,7 +181,7 @@ const AuditTrailTable = () => {
 				getRowId={(row) => row.id}
 				loading={loading}
 				error={loadError}
-				onRetry={() => void load()}
+				onRetry={() => void auditQuery.refetch()}
 				emptyMessage="No audit records match these filters."
 				footer={
 					totalCount > 0 && totalPages > 1 ? (

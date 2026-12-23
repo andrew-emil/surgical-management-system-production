@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import {
 	Alert,
 	Box,
@@ -57,57 +59,43 @@ const lastLogin = (value?: string | null) => {
 };
 
 const UsersPage = () => {
-	const [users, setUsers] = useState<AdminUserRow[]>([]);
-	const [roles, setRoles] = useState<RoleRow[]>([]);
 	const [page, setPage] = useState(1);
-	const [totalCount, setTotalCount] = useState(0);
-	const [totalPages, setTotalPages] = useState(1);
-	const [loading, setLoading] = useState(true);
-	const [loadError, setLoadError] = useState<string | null>(null);
 	const [savingId, setSavingId] = useState<string | null>(null);
 	const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(
 		null
 	);
 
-	const load = useCallback(async () => {
-		setLoading(true);
-		setLoadError(null);
-		try {
+	// Two queries instead of two effects: the page of users, and the roles the role picker needs.
+	const queryClient = useQueryClient();
+	const usersQuery = useQuery({
+		queryKey: queryKeys.users(page, "all"),
+		queryFn: async () => {
 			const { data } = await axiosClient.get<PagedUsers>("/users/list", {
 				params: { page, pageSize: PAGE_SIZE },
 			});
-			setUsers(data.items ?? []);
-			setTotalCount(data.totalCount ?? 0);
-			setTotalPages(Math.max(1, data.totalPages ?? 1));
-		} catch (caught) {
-			// A failed load is the table's error state with a retry, not a snackbar that fades
-			// before the user can read it.
-			setLoadError(getApiMessage(caught, "The user list could not be loaded."));
-			setUsers([]);
-			setTotalCount(0);
-		} finally {
-			setLoading(false);
-		}
-	}, [page]);
+			return data;
+		},
+	});
 
-	useEffect(() => {
-		void load();
-	}, [load]);
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.roles,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<RoleRow[] | { data?: RoleRow[] }>("/roles");
+			return Array.isArray(data) ? data : (data.data ?? []);
+		},
+	});
 
-	useEffect(() => {
-		let active = true;
-		axiosClient
-			.get<RoleRow[]>("/roles")
-			.then(({ data }) => {
-				if (active) setRoles(Array.isArray(data) ? data : []);
-			})
-			.catch(() => {
-				if (active) setRoles([]);
-			});
-		return () => {
-			active = false;
-		};
-	}, []);
+	const users = usersQuery.data?.items ?? [];
+	const roles = rolesQuery.data ?? [];
+	const totalCount = usersQuery.data?.totalCount ?? 0;
+	const totalPages = Math.max(1, usersQuery.data?.totalPages ?? 1);
+	const loading = usersQuery.isPending;
+	// A failed load is the table's error state with a retry, not a snackbar that fades before the
+	// user can read it.
+	const loadError = usersQuery.error
+		? getApiMessage(usersQuery.error, "The user list could not be loaded.")
+		: null;
+	const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.users(page, "all") });
 
 	const roleIdFor = (user: AdminUserRow) =>
 		roles.find((role) => role.name === user.roleName)?.id ?? "";
