@@ -97,6 +97,7 @@ export interface SurgicalEquipment {
 	id: number;
 	name: string;
 	description?: string | null;
+	photoUrl?: string | null;
 }
 
 export interface Surgery {

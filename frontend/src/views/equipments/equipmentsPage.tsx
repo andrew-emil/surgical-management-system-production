@@ -18,9 +18,11 @@ import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { visuallyHidden } from "@mui/utils";
+import { useQuery } from "@tanstack/react-query";
 import axiosClient from "../../axiosClient";
+import { queryKeys } from "../../api/queryClient";
+import { fetchEquipments } from "../../services/apiSurgeryEquipment";
 import { FormButton } from "../../components/StyledComponents";
-import { convertImage } from "../../utils/convertImage";
 import EditIcon from "@mui/icons-material/Edit";
 
 interface EquipmentRow {
@@ -50,7 +52,6 @@ function getComparator(order: "asc" | "desc", orderBy: keyof EquipmentRow) {
 }
 
 export default function Equipments() {
-  const [rows, setRows] = React.useState<EquipmentRow[]>([]);
   function createData(
     id: string | number,
     name: string,
@@ -63,20 +64,21 @@ export default function Equipments() {
     };
   }
 
-  React.useEffect(() => {
-    axiosClient
-      .get(`/surgery-equipments`, { withCredentials: true })
-      .then(async ({ data }) => {
-        const newRows = (data as { equipments: Array<{ id: string | number; equipment_name: string; photo: { data: ArrayBuffer } }> }).equipments.map((eq) =>
-          createData(eq.id, eq.equipment_name, convertImage(eq.photo.data))
-        );
+  // The list is a query against the live endpoint, and it reads the field names the API actually
+  // returns: name and photoUrl. The old code called /surgery-equipments, which does not exist here,
+  // and read equipment_name and photo.data off a response that never arrived.
+  const equipmentsQuery = useQuery({
+    queryKey: queryKeys.equipments,
+    queryFn: fetchEquipments,
+  });
 
-        setRows(newRows);
-      })
-      .catch(() => {
-        setRows([]);
-      });
-  }, []);
+  const rows = React.useMemo(
+    () =>
+      (equipmentsQuery.data ?? []).map((equipment) =>
+        createData(equipment.id, equipment.name, equipment.photoUrl ?? "")
+      ),
+    [equipmentsQuery.data]
+  );
 
   const headCells = [
     {
@@ -211,14 +213,12 @@ export default function Equipments() {
         {numSelected > 0 ? (
           <Tooltip title="Delete">
             <IconButton
-              onClick={() =>
-                selected.map((id) => {
-                  axiosClient.delete(`/surgery-equipments/${id}`, {
-                    withCredentials: true,
-                  });
-                  setRows((prev) => prev.filter((row) => row.id !== id));
-                })
-              }
+              onClick={async () => {
+                for (const id of selected) {
+                  await axiosClient.delete(`/surgical-equipments/${id}`);
+                }
+                await equipmentsQuery.refetch();
+              }}
             >
               <DeleteIcon />
             </IconButton>
