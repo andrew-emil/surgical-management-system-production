@@ -118,7 +118,7 @@ export const ContextProvider = ({ children }: { children: ReactNode }) => {
 		setUser(null);
 		setStatus("anonymous");
 		queryClient.clear();
-		void stopNotifications();
+		stopNotifications();
 	}, [queryClient]);
 
 	// A request came back 401 and refreshing did not help: the session is over.
@@ -126,8 +126,8 @@ export const ContextProvider = ({ children }: { children: ReactNode }) => {
 
 	// One SignalR connection while signed in, torn down on sign out.
 	useEffect(() => {
-		if (status === "authenticated") void startNotifications();
-		else void stopNotifications();
+		if (status === "authenticated") startNotifications();
+		else stopNotifications();
 	}, [status]);
 
 	const setSettings = useCallback((newSettings: SettingsPatch) => {

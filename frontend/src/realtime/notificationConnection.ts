@@ -1,43 +1,71 @@
-import {
-	HubConnectionBuilder,
-	HubConnectionState,
-	LogLevel,
-	type HubConnection,
-} from "@microsoft/signalr";
 import { getAccessToken } from "../api/tokenStore";
 import type { NotificationItem } from "../types/notifications";
 
 /**
- * The hub the API exposes at /hubs/notifications. Same origin as the API, so the nginx (or Vite)
- * proxy carries the WebSocket and no host has to be hardcoded.
+ * The notification stream: server-sent events, not a websocket. Nothing travels back up this
+ * connection, so a two-way socket was dead weight; EventSource reconnects on its own and the
+ * payload is the same JSON the notifications endpoint returns.
+ *
+ * EventSource cannot set an Authorization header, so the access token travels in the query string
+ * and the API picks it out for this path only. The token is read again on every reconnect, so a
+ * refreshed access token is used without rebuilding anything.
  */
-export const HUB_URL = import.meta.env.VITE_HUB_URL ?? "/hubs/notifications";
+export const STREAM_URL =
+	import.meta.env.VITE_NOTIFICATIONS_STREAM_URL ?? "/api/notifications/stream";
 
-const RECEIVE_EVENT = "ReceiveNotification";
+const RECEIVE_EVENT = "notification";
 
 type NotificationListener = (notification: NotificationItem) => void;
 const listeners = new Set<NotificationListener>();
 
-let connection: HubConnection | null = null;
+let source: EventSource | null = null;
+let stopped = true;
+let attempt = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * One connection for the whole app. The token is read from memory on every (re)connect, so a
- * refreshed access token is used without rebuilding the connection.
- */
-export function getNotificationConnection(): HubConnection {
-	if (connection) return connection;
+function close(): void {
+	if (retryTimer) {
+		clearTimeout(retryTimer);
+		retryTimer = null;
+	}
+	source?.close();
+	source = null;
+}
 
-	connection = new HubConnectionBuilder()
-		.withUrl(HUB_URL, { accessTokenFactory: () => getAccessToken() ?? "" })
-		.withAutomaticReconnect()
-		.configureLogging(LogLevel.Warning)
-		.build();
+function open(): void {
+	const token = getAccessToken();
+	if (!token || stopped) return;
 
-	connection.on(RECEIVE_EVENT, (notification: NotificationItem) => {
-		for (const listener of listeners) listener(notification);
+	close();
+	const stream = new EventSource(`${STREAM_URL}?access_token=${encodeURIComponent(token)}`);
+
+	stream.addEventListener(RECEIVE_EVENT, (event) => {
+		attempt = 0;
+		try {
+			const notification = JSON.parse((event as MessageEvent<string>).data) as NotificationItem;
+			for (const listener of listeners) listener(notification);
+		} catch {
+			// A malformed frame is dropped rather than breaking the stream.
+		}
 	});
 
-	return connection;
+	stream.onopen = () => {
+		attempt = 0;
+	};
+
+	stream.onerror = () => {
+		// EventSource retries by itself, but it would keep sending the token it connected with.
+		// Closing and re-opening re-reads the token from memory, which is what a refresh needs.
+		stream.close();
+		if (source === stream) source = null;
+		if (stopped) return;
+
+		const delay = Math.min(30_000, 1_000 * 2 ** attempt);
+		attempt += 1;
+		retryTimer = setTimeout(open, delay);
+	};
+
+	source = stream;
 }
 
 /** Subscribes to notifications pushed by the API. Returns the unsubscribe function. */
@@ -48,24 +76,13 @@ export function onNotificationReceived(listener: NotificationListener): () => vo
 	};
 }
 
-export async function startNotifications(): Promise<void> {
-	const hub = getNotificationConnection();
-	if (hub.state !== HubConnectionState.Disconnected) return;
-
-	try {
-		await hub.start();
-	} catch {
-		// Automatic reconnect keeps trying; a missing hub must never break the page.
-	}
+export function startNotifications(): void {
+	stopped = false;
+	attempt = 0;
+	open();
 }
 
-export async function stopNotifications(): Promise<void> {
-	if (!connection) return;
-	const hub = connection;
-	connection = null;
-	try {
-		await hub.stop();
-	} catch {
-		// Already stopped.
-	}
+export function stopNotifications(): void {
+	stopped = true;
+	close();
 }

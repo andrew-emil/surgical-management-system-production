@@ -19,10 +19,17 @@ export default defineConfig({
 				target: process.env.VITE_DEV_API_TARGET ?? "http://localhost:8081",
 				changeOrigin: false,
 			},
-			"/hubs": {
+			// Server-sent events: the proxy must pass each event straight through rather than
+			// buffering the response, or the badge only updates when the stream closes.
+			"/api/notifications/stream": {
 				target: process.env.VITE_DEV_API_TARGET ?? "http://localhost:8081",
-				ws: true,
 				changeOrigin: false,
+				configure: (proxy) => {
+					proxy.on("proxyRes", (proxyRes) => {
+						proxyRes.headers["cache-control"] = "no-cache";
+						delete proxyRes.headers["content-length"];
+					});
+				},
 			},
 		},
 	},
@@ -34,10 +41,17 @@ export default defineConfig({
 				target: process.env.VITE_DEV_API_TARGET ?? "http://localhost:8081",
 				changeOrigin: false,
 			},
-			"/hubs": {
+			// Server-sent events: the proxy must pass each event straight through rather than
+			// buffering the response, or the badge only updates when the stream closes.
+			"/api/notifications/stream": {
 				target: process.env.VITE_DEV_API_TARGET ?? "http://localhost:8081",
-				ws: true,
 				changeOrigin: false,
+				configure: (proxy) => {
+					proxy.on("proxyRes", (proxyRes) => {
+						proxyRes.headers["cache-control"] = "no-cache";
+						delete proxyRes.headers["content-length"];
+					});
+				},
 			},
 		},
 	},

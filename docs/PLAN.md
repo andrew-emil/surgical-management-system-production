@@ -45,7 +45,7 @@ The batch-by-batch conversion covered `utils`, `services`, `loaders`, `types`, t
 
 The remaining JavaScript is deliberately left for the phases that rewrite it:
 - `admin/**` (14 pages): UI phase, against the new API, with the audit bugs fixed in the rewrite.
-- `views/auth/**` (6 pages), `views/surgery/**` (6 pages), `home.jsx`, `not_found.jsx`, `NotificationPage.jsx`: phase 3, where they are rewired to `/api/auth/*`, the surgery DTOs and the SignalR hub. They are the pages whose payload shapes change most (the old API returns `metadata`, `timeline`, `surgeryEquipments`, `consultant.first_name`; the .NET API does not), so converting them first means writing interfaces that are deleted days later.
+- `views/auth/**` (6 pages), `views/surgery/**` (6 pages), `home.jsx`, `not_found.jsx`, `NotificationPage.jsx`: phase 3, where they are rewired to `/api/auth/*`, the surgery DTOs and the notification stream. They are the pages whose payload shapes change most (the old API returns `metadata`, `timeline`, `surgeryEquipments`, `consultant.first_name`; the .NET API does not), so converting them first means writing interfaces that are deleted days later.
 
 What that means for the gate: the frontend is green on typecheck and build at every commit, and lint is the only non-zero number, at 39 errors / 17 warnings, all inside those deferred files. Phase 3 and phase 5 must both end with zero `.jsx` under `src/` and a clean lint, and the project is not done until they do.
 
@@ -128,7 +128,7 @@ Backend additions this needs: `GET /api/auth/me` (id, name, email, role, permiss
 
 Client: one `axiosClient` with a request interceptor (in-memory access token), a response interceptor that rejects properly (B1), one 401-refresh-retry path, and a typed error shape (`problem+json` `title`/`detail`/`traceId`). React Query becomes the single data layer (loaders and useEffect fetching removed), one query key convention, one error surface (snackbar + inline field errors).
 
-SignalR: replace `socket.io-client` with `@microsoft/signalr` against `/hubs/notifications`, `accessTokenFactory` from memory, automatic reconnect, one connection in context.
+Notifications live: replace `socket.io-client` with server-sent events on `GET /api/notifications/stream` (decided 23 Dec, replacing an earlier SignalR hub). The connection is server-to-client only, so a two-way socket was dead weight. EventSource cannot set an Authorization header, so the access token travels in the query string and the bearer handler accepts it for that path only, with the same token-version and account-status re-check on connect. The API sends a comment every 20 seconds to keep idle connections open, and both nginx (`proxy_buffering off`) and the Vite proxy pass events straight through. One stream per signed-in user, opened on sign-in and closed on sign-out.
 
 Done when: login -> OTP -> dashboard works against the .NET API in the browser, a hard refresh keeps the session (refresh cookie), logout invalidates it, no token is readable by JS, and `grep -r "atob\|ACCESS_TOKEN\|VITE_SECRET_KEY" src/` returns nothing.
 
@@ -148,7 +148,7 @@ Scripts, in this order:
 3. Authorization: log in as a non-admin, assert admin routes are unreachable by URL and the API returns 403 when the request is forced.
 4. Rate limiting and lockout: 5 wrong passwords for account A, then the correct password for A is still refused (locked), while account B from the same IP logs in normally; 60+ rapid requests spread over different accounts from one IP eventually return 429 with Retry-After and no account is locked; a successful login before the threshold clears A's counter.
 5. Core domain flow: create a surgery (3 steps), add a team member, add equipment, submit, view it in the list and details.
-6. Notifications: second browser context performs an action; first context receives the SignalR notification without a reload.
+6. Notifications: second browser context performs an action; first context receives the notification over the stream without a reload.
 7. Error states: point the API at a bad host / stop the api container, assert the UI shows an error state and a retry, no white screen.
 8. Accessibility smoke: keyboard-only pass on login + create surgery, axe scan on 5 main pages with 0 critical issues.
 9. Visual check: screenshot each main page at 1440 and 390 wide, reviewed before sign-off.
@@ -203,8 +203,9 @@ Branch `phase3/auth-wiring`. Backend: `GET /api/auth/me`, a development-only OTP
 `GET /api/affiliations` for the registration form, and the account-approval surface
 (`GET /api/users/pending`, `POST /api/users/{id}/approve`, `POST /api/users/{id}/reject`,
 `users.approve` permission, admin-only). Frontend: in-memory access token, one axios client with a
-single-flight refresh-and-retry, a typed auth service, React Query as the data layer, SignalR in
-place of socket.io, an auth context built on `/me`, and the six auth views in TypeScript. Six
+single-flight refresh-and-retry, a typed auth service, React Query as the data layer, a live
+notification stream in place of socket.io (server-sent events since 23 Dec, SignalR before that), an
+auth context built on `/me`, and the six auth views in TypeScript. Six
 `.jsx` files fewer under `src/`; 26 remain (14 admin pages, 3 admin components, 6 surgery views,
 NotificationPage, not_found). Lint is unchanged at 39 errors / 17 warnings, all inside those
 deferred files.
@@ -957,7 +958,7 @@ as phase 5. If it has to be cut, cut rows 5-6 first; rows 1-4 are what make the 
 - The reports export endpoint (`/admin/export`): its formats are a decision of their own.
 - Team-performance analytics (`/admin/dashboard/team-performance/{id}`): needs an aggregate definition
   before it needs an endpoint.
-- SignalR pushes for surgery changes: the connection exists, the events are a separate piece.
+- Live pushes for surgery changes: the notification stream exists, the surgery events are a separate piece.
 - Notifications on participation decisions beyond the existing `EnqueueAsync` call, if that turns out
   to be one line.
 

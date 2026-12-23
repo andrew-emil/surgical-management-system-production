@@ -14,7 +14,7 @@ docker-compose.yml   postgres + api + web
 .env.example         every variable the stack needs
 ```
 
-`backend/` is clean architecture: `Api` (controllers, auth, SignalR, middleware), `Service` (business logic), `Repository` (EF Core, migrations), `Core` (entities, interfaces), `Shared` (DTOs, settings, helpers).
+`backend/` is clean architecture: `Api` (controllers, auth, the notification stream, middleware), `Service` (business logic), `Repository` (EF Core, migrations), `Core` (entities, interfaces), `Shared` (DTOs, settings, helpers).
 
 ## Prerequisites
 

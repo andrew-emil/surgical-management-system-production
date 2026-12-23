@@ -7,7 +7,6 @@ using DotNetEnv.Configuration;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -108,9 +107,8 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHand
             }
         });
 
-        builder.Services.AddSignalR();
-        builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
-        builder.Services.AddSingleton<INotificationRealtimePusher, SignalRNotificationPusher>();
+        builder.Services.AddSingleton<NotificationStreamer>();
+        builder.Services.AddSingleton<INotificationRealtimePusher>(sp => sp.GetRequiredService<NotificationStreamer>());
 
         var rateLimits = new RateLimitingSettings(builder.Configuration);
         builder.Services.AddRateLimiter(options =>
@@ -138,11 +136,14 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHand
                 );
             };
 
-            // Everything gets a coarse per-client budget. The SignalR hub is exempt: its
-            // connections are long-lived and the negotiate/connect calls are not user traffic.
+            // Everything gets a coarse per-client budget. The notification stream is exempt: it is
+            // one long-lived connection per signed-in user, not user traffic.
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
             {
-                if (!rateLimits.Enabled || http.Request.Path.StartsWithSegments("/hubs"))
+                if (
+                    !rateLimits.Enabled
+                    || http.Request.Path.StartsWithSegments("/api/notifications/stream")
+                )
                     return RateLimitPartition.GetNoLimiter("exempt");
 
                 string key =
@@ -242,7 +243,6 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHand
         app.UseAuthorization();
 
         app.MapControllers();
-        app.MapHub<NotificationHub>("/hubs/notifications");
 
         // Development-only OTP sink. Only the SHA-256 hash of a one-time code is stored, so a
         // developer or an end-to-end test cannot read the code that was just emailed. The route is
