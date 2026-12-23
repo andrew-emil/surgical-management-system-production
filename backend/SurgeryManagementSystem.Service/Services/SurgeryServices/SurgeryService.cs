@@ -1197,7 +1197,10 @@ public class SurgeryService(
                 AffiliationName = s.Affiliation.Name,
                 DepartmentName = s.Department.Name,
                 ProcedureTypeName = s.ProcedureType.Name,
-                LeadSurgeon = s.LeadSurgeon,
+                // The two name columns, not the surgeon entity: projecting the whole User dragged
+                // every column of it - password hash included - into each row of the list.
+                LeadSurgeonFirstName = s.LeadSurgeon == null ? null : s.LeadSurgeon.FirstName,
+                LeadSurgeonLastName = s.LeadSurgeon == null ? null : s.LeadSurgeon.LastName,
                 s.TotalSlots,
                 s.ApprovedTeamCount,
                 s.OpenSlotsCount,
@@ -1216,7 +1219,7 @@ public class SurgeryService(
                 s.AffiliationName,
                 s.DepartmentName,
                 s.ProcedureTypeName,
-                FullName(s.LeadSurgeon),
+                FullName(s.LeadSurgeonFirstName, s.LeadSurgeonLastName),
                 s.TotalSlots,
                 s.ApprovedTeamCount,
                 s.OpenSlotsCount,
@@ -1240,4 +1243,10 @@ public class SurgeryService(
 
     private static string FullName(User? user) =>
         user is null ? "Unknown" : $"{user.FirstName} {user.LastName}".Trim();
+
+    private static string FullName(string? firstName, string? lastName)
+    {
+        string name = $"{firstName} {lastName}".Trim();
+        return name.Length == 0 ? "Unknown" : name;
+    }
 }
