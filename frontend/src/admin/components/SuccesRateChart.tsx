@@ -50,7 +50,10 @@ const SuccessRateChart = () => {
 					datasets: [
 						{
 							label: "Success Rate (%)",
-							data: data.map((item) => Number(item.successRate) * 100),
+							// The API already answers a percentage (successes * 100 / total), so the
+							// chart plots it as it arrives. Multiplying again drew a flat line at
+							// 10,000 on a fitted 9,500-10,500 axis.
+							data: data.map((item) => Number(item.successRate)),
 							fill: false,
 							borderColor: chartSeries[mode][0],
 							backgroundColor: chartSeries[mode][0],
@@ -93,6 +96,9 @@ const SuccessRateChart = () => {
 					data={chartData}
 					options={{
 						responsive: true,
+						// Room above the plot so a 100% line sits inside the chart instead of on its
+						// top edge, where it was drawn but invisible.
+						layout: { padding: { top: 16 } },
 						plugins: {
 							legend: {
 								labels: { color: tokens.textSecondary, boxWidth: 12, usePointStyle: true },
@@ -101,6 +107,10 @@ const SuccessRateChart = () => {
 						scales: {
 							x: { grid: { display: false }, ticks: { color: tokens.textMuted } },
 							y: {
+								// A rate has a floor and a ceiling: pinning them stops Chart.js from
+								// zooming a flat 100% line into a meaningless axis.
+								min: 0,
+								max: 100,
 								grid: { color: tokens.borderSubtle },
 								ticks: { color: tokens.textMuted },
 							},
