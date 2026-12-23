@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import {
 	Alert,
 	AlertTitle,
@@ -54,11 +56,38 @@ interface ProcedureRequirementInput {
 const AddRole = () => {
 	const [message, setMessage] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [loading, setLoading] = useState(true);
 	const [buttonLoading, setButtonLoading] = useState(false);
-	const [permissions, setPermissions] = useState<PermissionRow[]>([]);
-	const [procedureTypes, setProcedureTypes] = useState<ProcedureTypeRow[]>([]);
-	const [roles, setRoles] = useState<RoleRow[]>([]);
+	// The three lists the form needs, as queries. The roles one reads a bare array: the .NET API
+	// answers that, and the old code read .data off it, so the parent-role picker was empty.
+	const permissionsQuery = useQuery({
+		queryKey: queryKeys.rolePermissions(null),
+		queryFn: async () => {
+			const { data } = await axiosClient.get<PermissionRow[]>("/roles/permissions");
+			return data;
+		},
+	});
+	const typesQuery = useQuery({
+		queryKey: queryKeys.procedureTypes,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<ProcedureTypeRow[]>("/procedure-types");
+			return data;
+		},
+	});
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.roles,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<RoleRow[] | { data?: RoleRow[] }>("/roles");
+			return Array.isArray(data) ? data : (data.data ?? []);
+		},
+	});
+
+	const permissions = permissionsQuery.data ?? [];
+	const procedureTypes = typesQuery.data ?? [];
+	const roles = rolesQuery.data ?? [];
+	const loading =
+		permissionsQuery.isPending || typesQuery.isPending || rolesQuery.isPending;
+	const loadError =
+		permissionsQuery.error ?? typesQuery.error ?? rolesQuery.error ?? null;
 	const [parentId, setParentId] = useState<string | number>("");
 
 	const [selectedPermissions, setSelectedPermissions] = useState<number[]>([]);
@@ -67,37 +96,6 @@ const AddRole = () => {
 	>([]);
 
 	const nameRef = useRef<HTMLInputElement | null>(null);
-
-	useEffect(() => {
-		let active = true;
-
-		const fetchData = async () => {
-			try {
-				const [permissionsResponse, typesResponse, rolesResponse] =
-					await Promise.all([
-						axiosClient.get<PermissionRow[]>("/roles/permissions"),
-						axiosClient.get<ProcedureTypeRow[]>("/procedure-types"),
-						axiosClient.get<{ data?: RoleRow[] }>("/roles"),
-					]);
-
-				if (!active) return;
-				setPermissions(permissionsResponse.data);
-				setProcedureTypes(typesResponse.data);
-				setRoles(rolesResponse.data.data ?? []);
-			} catch (caught) {
-				if (active)
-					setError(getApiMessage(caught, "The role form could not be loaded."));
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchData();
-
-		return () => {
-			active = false;
-		};
-	}, []);
 
 	const addRequirement = () => {
 		setProcedureRequirements((prev) => [
@@ -168,10 +166,11 @@ const AddRole = () => {
 	return (
 		<FormContainer sx={{ height: "auto", marginY: "1rem" }}>
 			<FormCard sx={{ width: 500 }}>
-				{error && (
+				{(error || loadError) && (
 					<Alert severity="error" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Error</AlertTitle>
-						{error}
+						{error ??
+							getApiMessage(loadError, "The role form could not be loaded.")}
 					</Alert>
 				)}
 				{message && (
