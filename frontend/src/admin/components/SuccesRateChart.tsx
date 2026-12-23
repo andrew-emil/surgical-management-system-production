@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import { Line } from "react-chartjs-2";
 import axiosClient from "../../axiosClient";
 import { Container, Skeleton, Typography, useTheme } from "@mui/material";
@@ -30,55 +32,43 @@ const SuccessRateChart = () => {
 	const theme = useTheme();
 	const mode = theme.palette.mode as ThemeMode;
 	const tokens = clinicalPalette[mode];
-	const [chartData, setChartData] = useState<ChartData<"line"> | null>(null);
-	const [loading, setLoading] = useState(true);
+	// A React Query now: the card owns its loading and empty states, and a re-mount within the
+	// stale window does not re-fetch the same two points.
+	const ratesQuery = useQuery({
+		queryKey: queryKeys.successRates,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<
+				Array<{ date: string; totalOutcomes: number; successes: number; successRate: number }>
+			>("/dashboard/success-rates");
+			return data;
+		},
+	});
 
-	useEffect(() => {
-		let active = true;
+	const chartData = useMemo<ChartData<"line"> | null>(() => {
+		const data = ratesQuery.data;
+		if (!Array.isArray(data) || data.length === 0) return null;
 
-		const fetchChartData = async () => {
-			try {
-				// GET /api/dashboard/success-rates answers a flat list of monthly points.
-				const { data } = await axiosClient.get<
-					Array<{ date: string; totalOutcomes: number; successes: number; successRate: number }>
-				>("/dashboard/success-rates");
-
-				if (!active || !Array.isArray(data) || data.length === 0) return;
-
-				setChartData({
-					labels: data.map((item) => item.date),
-					datasets: [
-						{
-							label: "Success Rate (%)",
-							// The API already answers a percentage (successes * 100 / total), so the
-							// chart plots it as it arrives. Multiplying again drew a flat line at
-							// 10,000 on a fitted 9,500-10,500 axis.
-							data: data.map((item) => Number(item.successRate)),
-							fill: false,
-							borderColor: chartSeries[mode][0],
-							backgroundColor: chartSeries[mode][0],
-							tension: 0.25,
-							pointRadius: 3,
-						},
-					],
-				});
-			} catch {
-				// No chart data: the card says so rather than drawing an empty axis.
-				if (active) setChartData(null);
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchChartData();
-
-		return () => {
-			active = false;
+		return {
+			labels: data.map((item) => item.date),
+			datasets: [
+				{
+					label: "Success Rate (%)",
+					// The API already answers a percentage (successes * 100 / total), so the chart
+					// plots it as it arrives. Multiplying again drew a flat line at 10,000 on a
+					// fitted 9,500-10,500 axis.
+					data: data.map((item) => Number(item.successRate)),
+					fill: false,
+					borderColor: chartSeries[mode][0],
+					backgroundColor: chartSeries[mode][0],
+					tension: 0.25,
+					pointRadius: 3,
+				},
+			],
 		};
 		// The series colour comes from the active mode, so a theme switch rebuilds the series.
-	}, [mode]);
+	}, [ratesQuery.data, mode]);
 
-	if (loading) {
+	if (ratesQuery.isPending) {
 		return (
 			<Container>
 				<Skeleton variant="rectangular" height={500} sx={{ marginY: "1rem" }} />
