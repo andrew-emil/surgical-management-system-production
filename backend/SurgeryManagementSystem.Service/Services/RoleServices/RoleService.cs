@@ -12,12 +12,12 @@ public class RoleService(IUnitOfWork unitOfWork) : IRoleService
 {
     public async Task<IReadOnlyList<RoleResponseDto>> GetAllRolesAsync(CancellationToken ct = default)
     {
-        List<Role> roles = await BuildRoleDetailsQuery()
+        var rows = await BuildRoleProjection()
             .Where(r => r.Name.ToLower() != "admin")
             .OrderBy(r => r.Id)
             .ToListAsync(ct);
 
-        return roles.Select(MapToRoleResponse).ToList();
+        return rows.Select(MapProjectedRole).ToList();
     }
 
     public async Task<RoleResponseDto> GetRoleByIdAsync(int roleId, CancellationToken ct = default)
@@ -25,10 +25,10 @@ public class RoleService(IUnitOfWork unitOfWork) : IRoleService
         if (roleId <= 0)
             throw new BadRequestException("Invalid role ID");
 
-        Role role = await BuildRoleDetailsQuery().FirstOrDefaultAsync(r => r.Id == roleId, ct)
+        var row = await BuildRoleProjection().FirstOrDefaultAsync(r => r.Id == roleId, ct)
             ?? throw new NotFoundException("Role not found");
 
-        return MapToRoleResponse(role);
+        return MapProjectedRole(row);
     }
 
     public async Task<RoleChildrenResponseDto> GetRoleChildrenAsync(
@@ -39,20 +39,24 @@ public class RoleService(IUnitOfWork unitOfWork) : IRoleService
         if (roleId <= 0)
             throw new BadRequestException("Invalid role ID");
 
-        Role role = await unitOfWork
+        var role = await unitOfWork
             .Repository<Role>()
             .Query()
             .AsNoTracking()
-            .Include(r => r.ChildRoles)
-            .FirstOrDefaultAsync(r => r.Id == roleId, ct)
+            .Where(r => r.Id == roleId)
+            .Select(r => new
+            {
+                r.Id,
+                r.Name,
+                Children = r.ChildRoles
+                    .OrderBy(c => c.Id)
+                    .Select(c => new RoleSummaryDto(c.Id, c.Name, c.HierarchyLevel))
+                    .ToList(),
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Role not found");
 
-        List<RoleSummaryDto> children = role.ChildRoles
-            .OrderBy(c => c.Id)
-            .Select(c => new RoleSummaryDto(c.Id, c.Name, c.HierarchyLevel))
-            .ToList();
-
-        return new RoleChildrenResponseDto(role.Id, role.Name, children);
+        return new RoleChildrenResponseDto(role.Id, role.Name, role.Children);
     }
 
     public async Task<IReadOnlyList<PermissionDto>> GetAllPermissionsAsync(
@@ -278,6 +282,85 @@ public class RoleService(IUnitOfWork unitOfWork) : IRoleService
         await SyncPermissionsAsync(role, permissionIds, ct);
         await unitOfWork.CompleteAsync();
     }
+
+    /// <summary>
+    /// The role list as the response needs it: six columns of the role, three of its parent, four
+    /// per permission and six per training requirement. The entity graph version loaded every
+    /// column of Role, Permission, ProcedureType and SurgicalRole to build the same DTO.
+    /// </summary>
+    private IQueryable<ProjectedRole> BuildRoleProjection() =>
+        unitOfWork
+            .Repository<Role>()
+            .Query()
+            .AsNoTracking()
+            .Select(r => new ProjectedRole
+            {
+                Id = r.Id,
+                Name = r.Name,
+                Description = r.Description,
+                HierarchyLevel = r.HierarchyLevel,
+                IsSystemRole = r.IsSystemRole,
+                Parent = r.ParentRole == null
+                    ? null
+                    : new ProjectedRoleSummary
+                    {
+                        Id = r.ParentRole.Id,
+                        Name = r.ParentRole.Name,
+                        HierarchyLevel = r.ParentRole.HierarchyLevel,
+                    },
+                Permissions = r.RolePermissions
+                    .OrderBy(rp => rp.PermissionId)
+                    .Select(rp => new ProjectedPermission
+                    {
+                        Id = rp.Permission.Id,
+                        Code = rp.Permission.Code,
+                        DisplayName = rp.Permission.DisplayName,
+                        Module = rp.Permission.Module,
+                    })
+                    .ToList(),
+                Requirements = r.TrainingRequirements
+                    .OrderBy(tr => tr.ProcedureTypeId)
+                    .Select(tr => new ProjectedRequirement
+                    {
+                        Id = tr.Id,
+                        ProcedureTypeId = tr.ProcedureTypeId,
+                        ProcedureName = tr.ProcedureType.Name,
+                        // Projected as the enum: EF cannot translate ToString() over the value
+                        // converter, so the name is taken below.
+                        SupervisionCategory = tr.ProcedureType.SupervisionCategory,
+                        MinimumSurgicalRoleId = tr.MinimumSurgicalRoleId,
+                        MinimumSurgicalRoleName =
+                            tr.MinimumSurgicalRole == null ? null : tr.MinimumSurgicalRole.Name,
+                        RequiredCount = tr.RequiredCount,
+                    })
+                    .ToList(),
+            });
+
+    private static RoleResponseDto MapProjectedRole(ProjectedRole role) =>
+        new(
+            role.Id,
+            role.Name,
+            role.Description,
+            role.HierarchyLevel,
+            role.IsSystemRole,
+            role.Parent is null
+                ? null
+                : new RoleSummaryDto(role.Parent.Id, role.Parent.Name, role.Parent.HierarchyLevel),
+            role.Permissions
+                .Select(p => new PermissionDto(p.Id, p.Code, p.DisplayName, p.Module))
+                .ToList(),
+            role.Requirements
+                .Select(tr => new RoleTrainingRequirementDto(
+                    tr.Id,
+                    tr.ProcedureTypeId,
+                    tr.ProcedureName,
+                    tr.SupervisionCategory.ToString(),
+                    tr.MinimumSurgicalRoleId,
+                    tr.MinimumSurgicalRoleName,
+                    tr.RequiredCount
+                ))
+                .ToList()
+        );
 
     private IQueryable<Role> BuildRoleDetailsQuery() =>
         unitOfWork
@@ -542,4 +625,43 @@ public class RoleService(IUnitOfWork unitOfWork) : IRoleService
                 ))
                 .ToList()
         );
+}
+
+/// <summary>What the role list query materialises: only the fields RoleResponseDto exposes.</summary>
+internal sealed class ProjectedRole
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string? Description { get; init; }
+    public int HierarchyLevel { get; init; }
+    public bool IsSystemRole { get; init; }
+    public ProjectedRoleSummary? Parent { get; init; }
+    public List<ProjectedPermission> Permissions { get; init; } = [];
+    public List<ProjectedRequirement> Requirements { get; init; } = [];
+}
+
+internal sealed class ProjectedRoleSummary
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public int HierarchyLevel { get; init; }
+}
+
+internal sealed class ProjectedPermission
+{
+    public int Id { get; init; }
+    public string Code { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+    public string Module { get; init; } = string.Empty;
+}
+
+internal sealed class ProjectedRequirement
+{
+    public int Id { get; init; }
+    public int ProcedureTypeId { get; init; }
+    public string ProcedureName { get; init; } = string.Empty;
+    public SurgeryManagementSystem.Core.Enums.SupervisionCategory SupervisionCategory { get; init; }
+    public int? MinimumSurgicalRoleId { get; init; }
+    public string? MinimumSurgicalRoleName { get; init; }
+    public int RequiredCount { get; init; }
 }
