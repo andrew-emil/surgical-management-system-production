@@ -40,19 +40,45 @@ public class AuditService(IUnitOfWork unitOfWork) : IAuditService
 
         int totalCount = await query.CountAsync(ct);
 
-        // Materialised before mapping: Action is stored through a value converter, so its name is
-        // produced in memory rather than translated into SQL.
-        List<AuditLog> entries = await query
+        // The eight fields the audit table shows. The entity version also read OldValues and
+        // NewValues - the before/after JSON of every change - on every page, and neither is in the
+        // response. Action stays the enum here and is named in memory because it sits behind a value
+        // converter; the IP address is likewise formatted below rather than in SQL.
+        var entries = await query
             .OrderByDescending(a => a.CreatedAt)
             .ThenByDescending(a => a.Id)
             .Skip((requestedPage - 1) * requestedSize)
             .Take(requestedSize)
+            .Select(a => new
+            {
+                a.Id,
+                a.CreatedAt,
+                a.ActorEmailSnapshot,
+                a.ActorRoleSnapshot,
+                a.Action,
+                a.EntityName,
+                a.EntityId,
+                a.IpAddress,
+                a.UserAgent,
+            })
             .ToListAsync(ct);
 
         int totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)requestedSize);
 
         return new PagedResult<AuditEntryDto>(
-            entries.Select(MapToDto).ToList(),
+            entries
+                .Select(a => new AuditEntryDto(
+                    a.Id,
+                    a.CreatedAt,
+                    a.ActorEmailSnapshot,
+                    a.ActorRoleSnapshot,
+                    a.Action.ToString(),
+                    a.EntityName,
+                    a.EntityId,
+                    a.IpAddress?.ToString(),
+                    a.UserAgent
+                ))
+                .ToList(),
             totalCount,
             requestedPage,
             requestedSize,
