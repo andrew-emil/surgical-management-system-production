@@ -50,7 +50,6 @@ import SurgicalRolePage from "./views/surgical-roles/SurgicalRoles";
 import Error from "./Error";
 
 //loaders
-import { loader as surgeryDetailsLoader } from "./loaders/surgeryDetailsLoader";
 
 //actions
 import { createEquipmentAction } from "./actions/createEquipmentAction";
@@ -89,7 +88,6 @@ const router = createBrowserRouter([
 			{
 				path: "/surgeryDetails/:surgeryId",
 				element: <SurgeryDetails />,
-				loader: surgeryDetailsLoader,
 			},
 			{
 				path: "/account",

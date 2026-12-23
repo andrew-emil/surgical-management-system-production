@@ -17,11 +17,15 @@ import {
 	ListItem,
 	ListItemText,
 	Paper,
+	Skeleton,
 	Stack,
 	Typography,
 } from "@mui/material";
-import { useState } from "react";
-import { useLoaderData } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { fetchSurgeryDetails } from "../../services/apiSurgery";
+import { queryKeys } from "../../api/queryClient";
 
 import RatingsSection from "./../../components/surgery/RatingSection";
 
@@ -93,12 +97,29 @@ const formatDateTime = (iso: string) => {
 };
 
 const SurgeryDetails = () => {
-	const surgeryData = useLoaderData() as SurgeryDetailDto;
+	const { surgeryId } = useParams();
+	// A React Query now: the route has no loader, so the screen owns its loading and error states.
+	const surgeryQuery = useQuery({
+		queryKey: queryKeys.surgery(surgeryId),
+		queryFn: () => fetchSurgeryDetails(surgeryId ?? ""),
+		enabled: Boolean(surgeryId),
+	});
+	const surgeryData = surgeryQuery.data as SurgeryDetailDto | undefined;
+
 	const [ratings, setRatings] = useState({
-		average: surgeryData.averageRating,
-		count: surgeryData.ratingCount,
+		average: 0,
+		count: 0,
 		breakdown: [] as RatingBreakdownRow[],
 	});
+
+	useEffect(() => {
+		if (!surgeryData) return;
+		setRatings((prev) =>
+			prev.breakdown.length > 0
+				? prev
+				: { average: surgeryData.averageRating, count: surgeryData.ratingCount, breakdown: [] }
+		);
+	}, [surgeryData]);
 
 	const updateRatingsState = (updatedBreakdown: RatingBreakdownRow[]) => {
 		const totalStars = updatedBreakdown.reduce((sum, review) => sum + review.stars, 0);
@@ -110,10 +131,20 @@ const SurgeryDetails = () => {
 		});
 	};
 
+	if (surgeryQuery.isPending) {
+		return (
+			<Container sx={{ py: 4 }}>
+				<Skeleton variant="rounded" height={320} />
+			</Container>
+		);
+	}
+
 	if (!surgeryData?.id) {
 		return (
 			<Container sx={{ py: 4 }}>
-				<Alert severity="error">This surgery could not be loaded.</Alert>
+				<Alert severity="error">
+					{surgeryQuery.error?.message ?? "This surgery could not be loaded."}
+				</Alert>
 			</Container>
 		);
 	}
