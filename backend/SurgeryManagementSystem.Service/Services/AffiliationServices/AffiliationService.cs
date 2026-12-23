@@ -33,8 +33,44 @@ public class AffiliationService(IUnitOfWork unitOfWork, IAuditWriter auditWriter
         if (affiliationId <= 0)
             throw new BadRequestException("Invalid affiliation ID");
 
-        Affiliation affiliation = await LoadAsync(affiliationId, tracking: false, ct);
-        return MapToDetail(affiliation);
+        // The nine response fields and the live departments, not the affiliation row plus every
+        // department row including the deleted ones. InstitutionType is projected as the enum and
+        // named in memory, because it is stored through a value converter.
+        var row = await unitOfWork
+            .Repository<Affiliation>()
+            .Query()
+            .AsNoTracking()
+            .Where(a => a.Id == affiliationId && !a.IsDeleted)
+            .Select(a => new
+            {
+                a.Id,
+                a.Name,
+                a.InstitutionType,
+                a.Address,
+                a.City,
+                a.Country,
+                a.CountryCode,
+                a.LogoUrl,
+                Departments = a.Departments
+                    .Where(d => !d.IsDeleted)
+                    .OrderBy(d => d.Name)
+                    .Select(d => new AffiliationDepartmentDto(d.Id, d.Name))
+                    .ToList(),
+            })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Affiliation not found");
+
+        return new AffiliationDetailDto(
+            row.Id,
+            row.Name,
+            row.InstitutionType.ToString(),
+            row.Address,
+            row.City,
+            row.Country,
+            row.CountryCode,
+            row.LogoUrl,
+            row.Departments
+        );
     }
 
     public async Task<AffiliationDetailDto> CreateAsync(
