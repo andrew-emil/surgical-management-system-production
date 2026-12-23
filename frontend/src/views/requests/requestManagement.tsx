@@ -1,5 +1,8 @@
 import { Box, Card, CardContent, Divider, Typography } from "@mui/material";
-import { useLoaderData, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { fetchUserSurgeries } from "../../services/apiSurgery";
+import { queryKeys } from "../../api/queryClient";
 import { FormButton, FormContainer } from "../../components/StyledComponents";
 import { PageHeader } from "../../components/layout/PageHeader";
 
@@ -13,7 +16,11 @@ interface SurgeryListItem {
 }
 
 export default function RequestManagement() {
-	const userSurgeries = useLoaderData();
+	const surgeriesQuery = useQuery({
+		queryKey: queryKeys.surgeries("mine"),
+		queryFn: fetchUserSurgeries,
+	});
+	const userSurgeries = surgeriesQuery.data ?? [];
 	const navigate = useNavigate();
 
 	return (

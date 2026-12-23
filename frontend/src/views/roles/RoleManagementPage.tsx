@@ -13,7 +13,10 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { useLoaderData, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { fetchRoles } from "../../services/apiRoles";
+import { queryKeys } from "../../api/queryClient";
 import type { Role } from "../../types/api";
 import {
 	clinicalPalette,
@@ -125,13 +128,17 @@ const RoleManagementPage = () => {
 	const tokens = clinicalPalette[theme.palette.mode as ThemeMode];
 	// Below sm the table is replaced by cards; the four columns need more room than a phone has.
 	const isCompact = useMediaQuery(theme.breakpoints.down("sm"));
-	// The loader answers { roles } or { error }. Mapping the envelope itself is what crashed this
-	// page with "t.map is not a function" on every load.
-	const loaderData = useLoaderData() as
-		| { roles?: Role[]; error?: string }
-		| undefined;
-	const roles: Role[] = loaderData?.roles ?? [];
-	const loaderError = loaderData?.error ?? "";
+	// A React Query now, so the page owns its loading and error states instead of the router.
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.roles,
+		queryFn: async () => {
+			const result = await fetchRoles();
+			if ("error" in result) throw new Error(result.error);
+			return result.roles;
+		},
+	});
+	const roles: Role[] = rolesQuery.data ?? [];
+	const loaderError = rolesQuery.error?.message ?? "";
 
 	const handleRowClick = (roleId: number) => {
 		navigate(`/role-assign/${roleId ?? ""}`);
