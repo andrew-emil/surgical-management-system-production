@@ -39,13 +39,28 @@ export interface Role {
 	name: string;
 	description?: string | null;
 	parentId?: number | null;
+	parent?: { id: number; name: string; hierarchyLevel?: number } | null;
 	permissions?: Permission[];
+	trainingRequirements?: RoleTrainingRequirement[];
 }
 
 export interface Permission {
 	id?: number;
 	code: string;
 	description?: string | null;
+	displayName?: string;
+	module?: string;
+}
+
+/** One procedure a role has to have performed a number of times before it is granted. */
+export interface RoleTrainingRequirement {
+	id: number;
+	procedureTypeId: number;
+	procedureName: string;
+	supervisionCategory?: string;
+	minimumSurgicalRoleId?: number | null;
+	minimumSurgicalRoleName?: string | null;
+	requiredCount: number;
 }
 
 export interface Affiliation {
