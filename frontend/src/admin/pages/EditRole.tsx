@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import {
 	Alert,
 	AlertTitle,
@@ -78,11 +80,42 @@ const EditRole = ({ roleId: roleIdProp }: EditRoleProps = {}) => {
 	const roleId = roleIdProp ?? searchParams.get("id");
 	const [message, setMessage] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [loading, setLoading] = useState(true);
 	const [buttonLoading, setButtonLoading] = useState(false);
-	const [permissions, setPermissions] = useState<PermissionRow[]>([]);
-	const [procedureTypes, setProcedureTypes] = useState<ProcedureTypeRow[]>([]);
-	const [roles, setRoles] = useState<RoleRow[]>([]);
+	const numericRoleId = roleId ? Number(roleId) : null;
+	const roleQuery = useQuery({
+		queryKey: queryKeys.role(numericRoleId),
+		// GET /api/roles/{id} is the live surface; /roles/get-role/{id} never existed.
+		queryFn: async () => {
+			const { data } = await axiosClient.get<RoleDetailResponse>(`/roles/${roleId}`);
+			return data;
+		},
+		enabled: Boolean(roleId),
+	});
+	const permissionsQuery = useQuery({
+		queryKey: queryKeys.rolePermissions(numericRoleId),
+		queryFn: async () => {
+			const { data } = await axiosClient.get<PermissionRow[]>("/roles/permissions");
+			return Array.isArray(data) ? data : [];
+		},
+	});
+	const typesQuery = useQuery({
+		queryKey: queryKeys.procedureTypes,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<ProcedureTypeRow[]>("/procedure-types");
+			return Array.isArray(data) ? data : [];
+		},
+	});
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.roles,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<RoleRow[] | { data?: RoleRow[] }>("/roles");
+			return Array.isArray(data) ? data : (data.data ?? []);
+		},
+	});
+
+	const permissions = permissionsQuery.data ?? [];
+	const procedureTypes = typesQuery.data ?? [];
+	const roles = rolesQuery.data ?? [];
 
 	const [name, setName] = useState("");
 	const [parentId, setParentId] = useState<string | number>("");
@@ -91,59 +124,34 @@ const EditRole = ({ roleId: roleIdProp }: EditRoleProps = {}) => {
 		ProcedureRequirementInput[]
 	>([]);
 
+	// The form is seeded once from the role, so a refetch cannot overwrite what the user has typed.
+	const seeded = useRef(false);
 	useEffect(() => {
-		let active = true;
+		const role = roleQuery.data;
+		if (!role || seeded.current) return;
+		seeded.current = true;
 
-		if (!roleId) {
-			setLoading(false);
-			return;
-		}
+		setName(role.name ?? "");
+		setParentId(role.parent?.id ?? "");
+		setSelectedPermissions((role.permissions ?? []).map((permission) => permission.id));
+		// RoleResponseDto carries trainingRequirements, not requirements.
+		setProcedureRequirements(
+			(role.trainingRequirements ?? []).map((requirement) => ({
+				procedureTypeId: requirement.procedureTypeId ?? "",
+				requiredCount: requirement.requiredCount ?? 1,
+				category: requirement.supervisionCategory ?? "",
+			}))
+		);
+	}, [roleQuery.data]);
 
-		const fetchData = async () => {
-			try {
-				const [roleResponse, permissionsResponse, typesResponse, rolesResponse] =
-					await Promise.all([
-						// GET /api/roles/{id} is the live surface; /roles/get-role/{id} never existed.
-						axiosClient.get<RoleDetailResponse>(`/roles/${roleId}`),
-						axiosClient.get<PermissionRow[]>("/roles/permissions"),
-						axiosClient.get<ProcedureTypeRow[]>("/procedure-types"),
-						axiosClient.get<RoleRow[] | { data?: RoleRow[] }>("/roles"),
-					]);
-
-				if (!active) return;
-
-				setName(roleResponse.data.name ?? "");
-				setParentId(roleResponse.data.parent?.id ?? "");
-				setSelectedPermissions(
-					(roleResponse.data.permissions ?? []).map((permission) => permission.id)
-				);
-				// RoleResponseDto carries trainingRequirements, not requirements.
-				setProcedureRequirements(
-					(roleResponse.data.trainingRequirements ?? []).map((requirement) => ({
-						procedureTypeId: requirement.procedureTypeId ?? "",
-						requiredCount: requirement.requiredCount ?? 1,
-						category: requirement.supervisionCategory ?? "",
-					}))
-				);
-
-				setPermissions(Array.isArray(permissionsResponse.data) ? permissionsResponse.data : []);
-				setProcedureTypes(Array.isArray(typesResponse.data) ? typesResponse.data : []);
-				const roleList = rolesResponse.data;
-				setRoles(Array.isArray(roleList) ? roleList : (roleList.data ?? []));
-			} catch (caught) {
-				if (active)
-					setError(getApiMessage(caught, "The role could not be loaded."));
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchData();
-
-		return () => {
-			active = false;
-		};
-	}, [roleId]);
+	const loading =
+		Boolean(roleId) &&
+		(roleQuery.isPending ||
+			permissionsQuery.isPending ||
+			typesQuery.isPending ||
+			rolesQuery.isPending);
+	const loadError =
+		roleQuery.error ?? permissionsQuery.error ?? typesQuery.error ?? rolesQuery.error ?? null;
 
 	const addRequirement = () => {
 		setProcedureRequirements((prev) => [
@@ -228,10 +236,10 @@ const EditRole = ({ roleId: roleIdProp }: EditRoleProps = {}) => {
 	return (
 		<FormContainer sx={{ height: "auto", marginY: "1rem" }}>
 			<FormCard sx={{ width: 500 }}>
-				{error && (
+				{(error || loadError) && (
 					<Alert severity="error" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Error</AlertTitle>
-						{error}
+						{error ?? getApiMessage(loadError, "The role could not be loaded.")}
 					</Alert>
 				)}
 				{message && (

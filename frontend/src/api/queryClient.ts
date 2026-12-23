@@ -19,6 +19,8 @@ export const queryKeys = {
 	openSlots: ["surgeries", "open-slots"] as const,
 	rolePermissions: (roleId: number | null) => ["roles", "permissions", roleId] as const,
 	roleRequirements: ["users", "role-requirements"] as const,
+	role: (roleId: number | null) => ["roles", "detail", roleId] as const,
+	affiliationDetail: (id: string | null) => ["affiliations", "detail", id] as const,
 	surgeries: (scope: string) => ["surgeries", scope] as const,
 	surgery: (id: string | undefined) => ["surgeries", "detail", id] as const,
 	surgeryRequests: (id: string | undefined) => ["surgeries", "requests", id] as const,
