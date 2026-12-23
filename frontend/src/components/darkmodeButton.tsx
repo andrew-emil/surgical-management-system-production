@@ -5,9 +5,14 @@ import { useStateContext } from "../context/contextprovider";
 
 interface DarkModeButtonProps {
 	className?: string;
+	/**
+	 * Just the switch, no label: the bar at phone width has no room for the words, but the toggle
+	 * still has to be reachable there instead of living only inside the overflow menu.
+	 */
+	compact?: boolean;
 }
 
-export default function DarkModeButton({ className = "" }: DarkModeButtonProps) {
+export default function DarkModeButton({ className = "", compact = false }: DarkModeButtonProps) {
 	const { setSettings, settings } = useStateContext();
 	const isDarkMode = settings?.theme === "dark";
 
@@ -23,7 +28,10 @@ export default function DarkModeButton({ className = "" }: DarkModeButtonProps) 
 			type="button"
 			onClick={handleToggle}
 			aria-pressed={isDarkMode}
-			className={`tactile-press group inline-flex items-center gap-2.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-surface hover:border-line-strong hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand ${className}`}>
+			aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+			className={`tactile-press group inline-flex items-center gap-2.5 rounded-full border border-line bg-surface text-xs font-medium text-ink shadow-surface hover:border-line-strong hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-brand ${
+				compact ? "justify-center p-1.5" : "px-3 py-1.5"
+			} ${className}`}>
 			<span className="relative flex h-6 w-11 items-center rounded-full bg-surface-muted p-0.5 ring-1 ring-inset ring-line transition-colors duration-200 group-hover:ring-line-strong">
 				<motion.span
 					layout
@@ -58,9 +66,11 @@ export default function DarkModeButton({ className = "" }: DarkModeButtonProps) 
 					</AnimatePresence>
 				</motion.span>
 			</span>
-			<span className="select-none tracking-tight text-ink-secondary group-hover:text-ink">
-				{isDarkMode ? "Dark Mode" : "Light Mode"}
-			</span>
+			{!compact && (
+				<span className="select-none tracking-tight text-ink-secondary group-hover:text-ink">
+					{isDarkMode ? "Dark Mode" : "Light Mode"}
+				</span>
+			)}
 		</button>
 	);
 }

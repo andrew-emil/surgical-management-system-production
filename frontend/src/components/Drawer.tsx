@@ -472,9 +472,6 @@ export default function MiniDrawer() {
 				</IconButton>
 				<p>Profile</p>
 			</MenuItem>
-			<MenuItem>
-				<DarkModeButton></DarkModeButton>
-			</MenuItem>
 		</Menu>
 	);
 
@@ -771,7 +768,10 @@ export default function MiniDrawer() {
 							)}
 						</IconButton>
 					</Box>
-					<Box sx={{ display: { xs: "flex", md: "none" } }}>
+					<Box sx={{ display: { xs: "flex", md: "none" }, alignItems: "center", gap: 0.5 }}>
+						{/* Reachable without opening the overflow menu: the theme is a preference a
+						    phone user changes as often as anyone else. */}
+						<DarkModeButton compact />
 						<IconButton
 							size="large"
 							aria-label="show more"

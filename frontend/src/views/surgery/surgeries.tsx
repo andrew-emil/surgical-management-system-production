@@ -8,6 +8,7 @@ import Checkbox from "@mui/material/Checkbox";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 import { alpha, useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -195,6 +196,134 @@ function EnhancedTableToolbar({
 	);
 }
 
+/**
+ * One case as a card. At 390 a seven-column table can only be read by dragging it sideways, so the
+ * same row becomes a card: the name and status first, the four facts as labelled pairs, the two
+ * actions last. Same data, same selection, same actions.
+ */
+function SurgeryCard({
+	row,
+	selected,
+	onToggle,
+	onEdit,
+	onPost,
+}: {
+	row: SurgeryRow;
+	selected: boolean;
+	onToggle: () => void;
+	onEdit: () => void;
+	onPost: () => void;
+}) {
+	const theme = useTheme();
+	const tokens = clinicalPalette[theme.palette.mode as ThemeMode];
+
+	const facts: Array<{ label: string; value?: string }> = [
+		{ label: "Date", value: formatDate(row.date) },
+		{ label: "Time", value: row.time },
+		{ label: "CPT", value: row.cptCode },
+		{ label: "ICD", value: row.icdCode },
+	];
+
+	return (
+		<Box
+			role="checkbox"
+			aria-checked={selected}
+			aria-label={row.name ?? "Surgery"}
+			tabIndex={0}
+			onClick={onToggle}
+			onKeyDown={(event) => {
+				if (event.key === "Enter" || event.key === " ") {
+					event.preventDefault();
+					onToggle();
+				}
+			}}
+			sx={{
+				border: "1px solid",
+				borderColor: selected ? tokens.primary : tokens.borderDefault,
+				borderRadius: `${radii.lg}px`,
+				backgroundColor: tokens.surface,
+				p: `${spacingScale.md}px`,
+				cursor: "pointer",
+			}}>
+			<Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
+				<Checkbox
+					color="primary"
+					checked={selected}
+					onClick={(event) => event.stopPropagation()}
+					onChange={onToggle}
+					inputProps={{ "aria-label": `select ${row.name ?? "surgery"}` }}
+					sx={{ ml: -1, mt: -0.5 }}
+				/>
+				<Box sx={{ flexGrow: 1, minWidth: 0 }}>
+					<Typography sx={{ ...typeScale.subtitle, color: tokens.textPrimary }}>
+						{row.name}
+					</Typography>
+					<Box sx={{ mt: 0.5 }}>
+						<Chip
+							size="small"
+							label={row.status ?? "Unknown"}
+							color={statusTone[row.status ?? ""] ?? "default"}
+							variant={row.status === "Scheduled" ? "outlined" : "filled"}
+						/>
+					</Box>
+				</Box>
+			</Box>
+
+			<Box
+				sx={{
+					display: "grid",
+					gridTemplateColumns: "1fr 1fr",
+					gap: 1.5,
+					mt: `${spacingScale.md}px`,
+				}}>
+				{facts.map((fact) => (
+					<Box key={fact.label}>
+						<Typography
+							sx={{
+								...typeScale.label,
+								textTransform: "uppercase",
+								color: tokens.textSecondary,
+							}}>
+							{fact.label}
+						</Typography>
+						<Typography sx={{ ...typeScale.body, color: tokens.textPrimary }}>
+							{fact.value || "-"}
+						</Typography>
+					</Box>
+				))}
+			</Box>
+
+			<Box
+				sx={{
+					display: "flex",
+					justifyContent: "flex-end",
+					gap: 0.5,
+					mt: `${spacingScale.sm}px`,
+					pt: `${spacingScale.sm}px`,
+					borderTop: "1px solid",
+					borderColor: tokens.borderDefault,
+				}}>
+				<IconButton
+					aria-label={`Edit ${row.name ?? "surgery"}`}
+					onClick={(event) => {
+						event.stopPropagation();
+						onEdit();
+					}}>
+					<EditIcon />
+				</IconButton>
+				<IconButton
+					aria-label={`Post-surgery outcome for ${row.name ?? "surgery"}`}
+					onClick={(event) => {
+						event.stopPropagation();
+						onPost();
+					}}>
+					<PostAddIcon />
+				</IconButton>
+			</Box>
+		</Box>
+	);
+}
+
 export default function Surgeries() {
 	const [rows, setRows] = React.useState<SurgeryRow[]>([]);
 	const [loading, setLoading] = React.useState(true);
@@ -302,6 +431,8 @@ export default function Surgeries() {
 
 	const theme = useTheme();
 	const tokens = clinicalPalette[theme.palette.mode as ThemeMode];
+	// Below sm the table is replaced by cards; the table itself needs 750px to be readable.
+	const isCompact = useMediaQuery(theme.breakpoints.down("sm"));
 
 	return (
 		<Box>
@@ -364,6 +495,40 @@ export default function Surgeries() {
 							onDeleteSelected={() => void handleDeleteSelected()}
 						/>
 					)}
+					{isCompact && (
+						<Box sx={{ display: "flex", flexDirection: "column", gap: `${spacingScale.md}px`, p: 2 }}>
+							{loading &&
+								[0, 1, 2].map((key) => (
+									<Skeleton key={`card-loading-${key}`} variant="rounded" height={190} />
+								))}
+							{!loading && rows.length === 0 && (
+								<Box sx={{ py: 6, textAlign: "center" }}>
+									<Typography sx={{ ...typeScale.subtitle, color: tokens.textPrimary }}>
+										No cases yet
+									</Typography>
+									<Typography sx={{ ...typeScale.body, color: tokens.textSecondary, mt: 1 }}>
+										Add your first surgery and it will appear here.
+									</Typography>
+								</Box>
+							)}
+							{!loading &&
+								visibleRows.map((row) => (
+									<SurgeryCard
+										key={row.id}
+										row={row}
+										selected={selected.includes(row.id)}
+										onToggle={() => handleClick({} as React.MouseEvent<unknown>, row.id)}
+										onEdit={() => {
+											window.location.href = `/edit-surgery?id=${row.id}`;
+										}}
+										onPost={() => {
+											window.location.href = `/post-surgery?id=${row.id}`;
+										}}
+									/>
+								))}
+						</Box>
+					)}
+					{!isCompact && (
 					<TableContainer>
 						<Table
 							sx={{ minWidth: 750 }}
@@ -491,6 +656,7 @@ export default function Surgeries() {
 							</TableBody>
 						</Table>
 					</TableContainer>
+					)}
 					<Box
 						sx={{
 							display: "flex",
