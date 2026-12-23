@@ -56,7 +56,6 @@ import { loader as surgeryDetailsLoader } from "./loaders/surgeryDetailsLoader";
 import { createEquipmentAction } from "./actions/createEquipmentAction";
 import { requestPageAction } from "./actions/requestPageAction";
 import { roleAssignmentAction } from "./actions/roleAssignmentAction";
-import { requestsForSurgeryLoader } from "./loaders/requestsForSurgeryLoader";
 // The admin pages are legacy JavaScript and are rebuilt in the UI phase (docs/PLAN.md).
 // Their prop contracts are inferred from the old code, so the router mounts them through
 // this cast instead of passing props they never received.
@@ -126,7 +125,6 @@ const router = createBrowserRouter([
 			{
 				path: "/surgery-requests-management/all-requests/:surgeryId",
 				element: <RequestsForSurgery />,
-				loader: requestsForSurgeryLoader,
 			},
 			{ path: "/notifications", element: <NotificationPage /> },
 

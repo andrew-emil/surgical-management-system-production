@@ -14,9 +14,14 @@ import {
 	TextField,
 	Typography,
 } from "@mui/material";
-import { useState } from "react";
-import { useLoaderData, useParams } from "react-router";
-import { handleApproveOrRejectRequest } from "../../services/apiRequestSurgery";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	fetchSurgeryRequests,
+	handleApproveOrRejectRequest,
+} from "../../services/apiRequestSurgery";
+import { queryKeys } from "../../api/queryClient";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { spacingScale } from "../../theme/tokens";
 
@@ -43,9 +48,20 @@ const formatDate = (value: string | null) => {
 
 export default function RequestsForSurgery() {
 	const { surgeryId } = useParams();
-	const requestsData = (useLoaderData() ?? []) as RequestItem[];
+	// The list is a React Query; deciding a request invalidates it, so the page shows the server's
+	// answer rather than a locally patched copy.
+	const queryClient = useQueryClient();
+	const requestsQuery = useQuery({
+		queryKey: queryKeys.surgeryRequests(surgeryId),
+		queryFn: async () => (await fetchSurgeryRequests(surgeryId ?? "")) as RequestItem[],
+		enabled: Boolean(surgeryId),
+	});
 
-	const [requests, setRequests] = useState<RequestItem[]>(requestsData);
+	const [requests, setRequests] = useState<RequestItem[]>([]);
+
+	useEffect(() => {
+		if (requestsQuery.data) setRequests(requestsQuery.data);
+	}, [requestsQuery.data]);
 	const [msg, setMsg] = useState<string | null>(null);
 	const [err, setErr] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
@@ -69,6 +85,9 @@ export default function RequestsForSurgery() {
 		if ("error" in response) {
 			setErr(response.error);
 		} else {
+			await queryClient.invalidateQueries({
+				queryKey: queryKeys.surgeryRequests(surgeryId),
+			});
 			setRequests((prev) =>
 				prev.map((request) =>
 					request.id === item.id
