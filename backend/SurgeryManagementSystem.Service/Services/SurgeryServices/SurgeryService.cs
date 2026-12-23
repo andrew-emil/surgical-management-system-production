@@ -97,21 +97,81 @@ public class SurgeryService(
             throw new BadRequestException("Invalid surgery id.");
 
         IQueryable<Surgery> visible = await VisibleQueryAsync(callerId, ct);
-        Surgery surgery =
-            await visible
-                .Include(s => s.Affiliation)
-                .Include(s => s.Department)
-                .Include(s => s.ProcedureType)
-                .Include(s => s.LeadSurgeon)
-                .Include(s => s.TeamMembers)
-                    .ThenInclude(m => m.Doctor)
-                .Include(s => s.TeamMembers)
-                    .ThenInclude(m => m.SurgicalRole)
-                .Include(s => s.Outcome)
-                    .ThenInclude(o => o!.RecordedBy)
-                .Include(s => s.EquipmentAssignments)
-                    .ThenInclude(e => e.SurgicalEquipment)
-                .FirstOrDefaultAsync(s => s.Id == surgeryId, ct)
+
+        // The detail screen's own fields, not the surgery row with six included graphs behind it.
+        // Every User the old version loaded - the lead surgeon and whoever recorded the outcome -
+        // came with its password hash; here only the two name columns are read.
+        var surgery = await visible
+            .Where(s => s.Id == surgeryId)
+            .Select(s => new
+            {
+                s.Id,
+                s.Title,
+                s.Status,
+                s.ScheduledStartAt,
+                s.ScheduledEndAt,
+                s.AffiliationId,
+                AffiliationName = s.Affiliation.Name,
+                s.DepartmentId,
+                DepartmentName = s.Department.Name,
+                s.ProcedureTypeId,
+                ProcedureTypeName = s.ProcedureType.Name,
+                s.LeadSurgeonId,
+                LeadSurgeonFirstName = s.LeadSurgeon == null ? null : s.LeadSurgeon.FirstName,
+                LeadSurgeonLastName = s.LeadSurgeon == null ? null : s.LeadSurgeon.LastName,
+                s.CptCode,
+                s.IcdCode,
+                s.EstimatedBloodLossMl,
+                s.BloodProductsUsed,
+                s.PatientReferenceCode,
+                s.PatientBmi,
+                s.PatientComorbidities,
+                s.PrimaryDiagnosis,
+                s.TotalSlots,
+                s.ApprovedTeamCount,
+                s.OpenSlotsCount,
+                s.AverageRating,
+                s.RatingCount,
+                Team = s.TeamMembers
+                    .OrderBy(m => m.JoinedAt)
+                    .Select(m => new
+                    {
+                        m.Id,
+                        m.DoctorId,
+                        DoctorFirstName = m.Doctor == null ? null : m.Doctor.FirstName,
+                        DoctorLastName = m.Doctor == null ? null : m.Doctor.LastName,
+                        SurgicalRoleName = m.SurgicalRole.Name,
+                        m.ParticipationStatus,
+                        m.JoinedAt,
+                    })
+                    .ToList(),
+                OutcomeSurgicalTimeMinutes = s.Outcome == null ? null : (int?)s.Outcome.SurgicalTimeMinutes,
+                OutcomeKind = s.Outcome == null ? null : (SurgicalOutcome?)s.Outcome.Outcome,
+                OutcomeDischargeStatus = s.Outcome == null ? null : (DischargeStatus?)s.Outcome.DischargeStatus,
+                OutcomeDischargedAt = s.Outcome == null ? null : s.Outcome.DischargedAt,
+                OutcomeComplications = s.Outcome == null ? null : s.Outcome.Complications,
+                OutcomeComplicationNotes = s.Outcome == null ? null : s.Outcome.ComplicationNotes,
+                OutcomeCaseNotes = s.Outcome == null ? null : s.Outcome.CaseNotes,
+                OutcomeRecordedByFirstName = s.Outcome == null || s.Outcome.RecordedBy == null
+                    ? null
+                    : s.Outcome.RecordedBy.FirstName,
+                OutcomeRecordedByLastName = s.Outcome == null || s.Outcome.RecordedBy == null
+                    ? null
+                    : s.Outcome.RecordedBy.LastName,
+                OutcomeUpdatedAt = s.Outcome == null ? null : (DateTimeOffset?)s.Outcome.UpdatedAt,
+                Equipment = s.EquipmentAssignments
+                    .OrderBy(e => e.SurgicalEquipment.Name)
+                    .Select(e => new SurgeryEquipmentDto(
+                        e.SurgicalEquipmentId,
+                        e.SurgicalEquipment.Name,
+                        e.Quantity
+                    ))
+                    .ToList(),
+                s.RowVersion,
+                s.CreatedAt,
+                s.UpdatedAt,
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Surgery not found.");
 
         int pendingRequests = await unitOfWork
@@ -122,7 +182,6 @@ public class SurgeryService(
                 ct
             );
 
-        SurgeryOutcome? outcome = surgery.Outcome;
         return new SurgeryDetailDto(
             surgery.Id,
             surgery.Title,
@@ -130,13 +189,13 @@ public class SurgeryService(
             surgery.ScheduledStartAt,
             surgery.ScheduledEndAt,
             surgery.AffiliationId,
-            surgery.Affiliation.Name,
+            surgery.AffiliationName,
             surgery.DepartmentId,
-            surgery.Department.Name,
+            surgery.DepartmentName,
             surgery.ProcedureTypeId,
-            surgery.ProcedureType.Name,
+            surgery.ProcedureTypeName,
             surgery.LeadSurgeonId,
-            FullName(surgery.LeadSurgeon),
+            FullName(surgery.LeadSurgeonFirstName, surgery.LeadSurgeonLastName),
             surgery.CptCode,
             surgery.IcdCode,
             surgery.EstimatedBloodLossMl,
@@ -151,37 +210,29 @@ public class SurgeryService(
             surgery.AverageRating,
             surgery.RatingCount,
             surgery
-                .TeamMembers.OrderBy(m => m.JoinedAt)
-                .Select(m => new SurgeryTeamMemberDto(
+                .Team.Select(m => new SurgeryTeamMemberDto(
                     m.Id,
                     m.DoctorId,
-                    FullName(m.Doctor),
-                    m.SurgicalRole.Name,
+                    FullName(m.DoctorFirstName, m.DoctorLastName),
+                    m.SurgicalRoleName,
                     m.ParticipationStatus.ToString(),
                     m.JoinedAt
                 ))
                 .ToList(),
-            outcome is null
+            surgery.OutcomeKind is null
                 ? null
                 : new SurgeryOutcomeDto(
-                    outcome.SurgicalTimeMinutes,
-                    outcome.Outcome.ToString(),
-                    outcome.DischargeStatus.ToString(),
-                    outcome.DischargedAt,
-                    outcome.Complications,
-                    outcome.ComplicationNotes,
-                    outcome.CaseNotes,
-                    FullName(outcome.RecordedBy),
-                    outcome.UpdatedAt
+                    surgery.OutcomeSurgicalTimeMinutes ?? 0,
+                    surgery.OutcomeKind.ToString()!,
+                    surgery.OutcomeDischargeStatus?.ToString() ?? string.Empty,
+                    surgery.OutcomeDischargedAt,
+                    surgery.OutcomeComplications ?? [],
+                    surgery.OutcomeComplicationNotes,
+                    surgery.OutcomeCaseNotes,
+                    FullName(surgery.OutcomeRecordedByFirstName, surgery.OutcomeRecordedByLastName),
+                    surgery.OutcomeUpdatedAt ?? default
                 ),
-            surgery
-                .EquipmentAssignments.OrderBy(e => e.SurgicalEquipment.Name)
-                .Select(e => new SurgeryEquipmentDto(
-                    e.SurgicalEquipmentId,
-                    e.SurgicalEquipment.Name,
-                    e.Quantity
-                ))
-                .ToList(),
+            surgery.Equipment,
             pendingRequests,
             surgery.RowVersion,
             surgery.CreatedAt,
