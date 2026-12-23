@@ -25,6 +25,7 @@ import {
 	typeScale,
 	type ThemeMode,
 } from "../../theme/tokens";
+import { StaggerItem, StaggerList } from "../../components/ui/MotionPrimitives";
 
 /**
  * One role as a card, for the widths where the four-column table can only be read by dragging it
@@ -155,20 +156,23 @@ const RoleManagementPage = () => {
 				</Alert>
 			)}
 			{isCompact ? (
-				<Box sx={{ display: "flex", flexDirection: "column", gap: `${spacingScale.md}px` }}>
-					{roles.map((role) => (
-						<RoleCard
-							key={role.id}
-							role={role}
-							onOpen={() => handleRowClick(role.id)}
-						/>
+				<StaggerList
+					style={{
+						display: "flex",
+						flexDirection: "column",
+						gap: `${spacingScale.md}px`,
+					}}>
+					{roles.map((role, index) => (
+						<StaggerItem key={role.id} index={index}>
+							<RoleCard role={role} onOpen={() => handleRowClick(role.id)} />
+						</StaggerItem>
 					))}
 					{roles.length === 0 && !loaderError && (
 						<Typography sx={{ ...typeScale.body, color: tokens.textSecondary, py: 3 }}>
 							No roles were found.
 						</Typography>
 					)}
-				</Box>
+				</StaggerList>
 			) : (
 				<TableContainer component={Paper}>
 					<Table>

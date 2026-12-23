@@ -215,6 +215,34 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 						color: tokens.textPrimary,
 						WebkitFontSmoothing: "antialiased",
 					},
+					"@keyframes dialog-in": {
+						from: { opacity: 0, transform: "scale(0.99) translateY(4px)" },
+						to: { opacity: 1, transform: "none" },
+					},
+				},
+			},
+			// Section 12: a dialog fades in over 150ms and out over 120ms, with a 4px scale so it
+			// arrives rather than appears. MUI's Fade has no scale, so the scale is a keyframe on the
+			// paper that runs once when the paper mounts; the exit stays a plain fade.
+			MuiDialog: {
+				defaultProps: {
+					transitionDuration: {
+						enter: motionTokens.dialog.enterMs,
+						exit: motionTokens.dialog.exitMs,
+					},
+				},
+				styleOverrides: {
+					paper: {
+						animation: `dialog-in ${motionTokens.dialog.enterMs}ms cubic-bezier(0.16, 1, 0.3, 1)`,
+					},
+				},
+			},
+			// One slow pulse, no shimmer sweep.
+			MuiSkeleton: {
+				styleOverrides: {
+					root: {
+						animationDuration: `${motionTokens.skeleton.durationMs}ms`,
+					},
 				},
 			},
 			MuiPaper: {
@@ -249,11 +277,15 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 					},
 				},
 			},
+			// A persistent drawer, so its open and close is a width change, not a slide: the spring is
+			// the easing (a critically damped curve, no bounce past the edge) and the cap is
+			// motionTokens.drawer.maxDurationMs.
 			MuiDrawer: {
 				styleOverrides: {
 					paper: {
 						backgroundColor: tokens.surface,
 						borderRight: `1px solid ${tokens.borderSubtle}`,
+						transition: `width ${motionTokens.drawer.maxDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
 					},
 				},
 			},

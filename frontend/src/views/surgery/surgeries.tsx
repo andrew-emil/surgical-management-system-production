@@ -30,6 +30,7 @@ import { queryKeys } from "../../api/queryClient";
 import { FormButton } from "../../components/StyledComponents";
 import { getApiMessage } from "../../types/errors";
 import { clinicalPalette, radii, spacingScale, typeScale, type ThemeMode } from "../../theme/tokens";
+import { StaggerItem, StaggerList } from "../../components/ui/MotionPrimitives";
 
 type Order = "asc" | "desc";
 
@@ -489,7 +490,13 @@ export default function Surgeries() {
 						/>
 					)}
 					{isCompact && (
-						<Box sx={{ display: "flex", flexDirection: "column", gap: `${spacingScale.md}px`, p: 2 }}>
+						<StaggerList
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								gap: `${spacingScale.md}px`,
+								padding: spacingScale.sm * 2,
+							}}>
 							{loading &&
 								[0, 1, 2].map((key) => (
 									<Skeleton key={`card-loading-${key}`} variant="rounded" height={190} />
@@ -505,21 +512,24 @@ export default function Surgeries() {
 								</Box>
 							)}
 							{!loading &&
-								visibleRows.map((row) => (
-									<SurgeryCard
-										key={row.id}
-										row={row}
-										selected={selected.includes(row.id)}
-										onToggle={() => handleClick({} as React.MouseEvent<unknown>, row.id)}
-										onEdit={() => {
-											window.location.href = `/edit-surgery?id=${row.id}`;
-										}}
-										onPost={() => {
-											window.location.href = `/post-surgery?id=${row.id}`;
-										}}
-									/>
+								visibleRows.map((row, index) => (
+									<StaggerItem key={row.id} index={index}>
+										<SurgeryCard
+											row={row}
+											selected={selected.includes(row.id)}
+											onToggle={() =>
+												handleClick({} as React.MouseEvent<unknown>, row.id)
+											}
+											onEdit={() => {
+												window.location.href = `/edit-surgery?id=${row.id}`;
+											}}
+											onPost={() => {
+												window.location.href = `/post-surgery?id=${row.id}`;
+											}}
+										/>
+									</StaggerItem>
 								))}
-						</Box>
+						</StaggerList>
 					)}
 					{!isCompact && (
 					<TableContainer>

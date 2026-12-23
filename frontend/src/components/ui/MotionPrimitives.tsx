@@ -1,24 +1,39 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
+import { motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
 
 import { motionTokens } from "../../theme/tokens";
 
-const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+/** Every duration below is read from the token file: a millisecond literal here would be a second
+ * place to change the motion set, which is what section 12 forbids. */
+const sec = (ms: number) => ms / 1000;
+
+const EASE_OUT_EXPO: [number, number, number, number] = [
+	motionTokens.route.easing[0],
+	motionTokens.route.easing[1],
+	motionTokens.route.easing[2],
+	motionTokens.route.easing[3],
+];
 
 interface PageTransitionProps extends HTMLMotionProps<"div"> {
 	children: ReactNode;
 }
 
+/** Route change: fade plus an 8px rise, once per navigation. */
 export function PageTransition({
 	children,
 	className,
 	...props
 }: PageTransitionProps) {
+	const prefersReduced = useReducedMotion();
+
 	return (
 		<motion.div
-			initial={{ opacity: 0, y: 8 }}
+			initial={prefersReduced ? false : { opacity: 0, y: 8 }}
 			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+			transition={{
+				duration: prefersReduced ? 0 : sec(motionTokens.route.durationMs),
+				ease: EASE_OUT_EXPO,
+			}}
 			className={className}
 			{...props}>
 			{children}
@@ -30,20 +45,23 @@ interface StaggerListProps extends HTMLMotionProps<"div"> {
 	children: ReactNode;
 }
 
+/** A list that has just loaded: each child follows the one before by the stagger step. */
 export function StaggerList({
 	children,
 	className,
 	...props
 }: StaggerListProps) {
+	const prefersReduced = useReducedMotion();
+
 	return (
 		<motion.div
-			initial="hidden"
+			initial={prefersReduced ? false : "hidden"}
 			animate="visible"
 			variants={{
 				hidden: {},
 				visible: {
 					transition: {
-						staggerChildren: 0.04,
+						staggerChildren: prefersReduced ? 0 : sec(motionTokens.stagger.stepMs),
 					},
 				},
 			}}
@@ -54,73 +72,43 @@ export function StaggerList({
 	);
 }
 
+interface StaggerItemProps extends StaggerListProps {
+	/** Position in the list. Past motionTokens.stagger.maxItems the item appears with the rest,
+	 * because a long list that animates every row delays the reader instead of helping. */
+	index?: number;
+}
+
 export function StaggerItem({
 	children,
 	className,
+	index,
 	...props
-}: StaggerListProps) {
+}: StaggerItemProps) {
+	const prefersReduced = useReducedMotion();
+	const instant =
+		prefersReduced ||
+		(index !== undefined && index >= motionTokens.stagger.maxItems);
+
 	return (
 		<motion.div
-			variants={{
-				hidden: { opacity: 0, y: 8 },
-				visible: {
-					opacity: 1,
-					y: 0,
-					transition: { duration: 0.24, ease: EASE_OUT_EXPO },
-				},
-			}}
-			className={className}
-			{...props}>
-			{children}
-		</motion.div>
-	);
-}
-
-interface ScalePresenceProps {
-	children: ReactNode;
-}
-
-export function ScalePresence({ children }: ScalePresenceProps) {
-	return (
-		<AnimatePresence mode="popLayout" initial={false}>
-			<motion.div
-				initial={{ opacity: 0, scale: 0.96 }}
-				animate={{ opacity: 1, scale: 1 }}
-				exit={{ opacity: 0, scale: 0.96 }}
-				transition={{ duration: 0.15, ease: EASE_OUT_EXPO }}>
-				{children}
-			</motion.div>
-		</AnimatePresence>
-	);
-}
-
-interface ActivePillIndicatorProps {
-	layoutId?: string;
-	className?: string;
-}
-
-export function ActivePillIndicator({
-	layoutId = "active-nav-pill",
-	className = "absolute inset-0 rounded-lg bg-brand-soft border border-brand/20",
-}: ActivePillIndicatorProps) {
-	return (
-		<motion.span
-			layoutId={layoutId}
-			transition={{ type: "spring", stiffness: 500, damping: 35, mass: 1 }}
-			className={className}
-		/>
-	);
-}
-
-export function TactileBox({
-	children,
-	className,
-	...props
-}: StaggerListProps) {
-	return (
-		<motion.div
-			whileTap={{ scale: 0.985 }}
-			transition={{ duration: 0.12, ease: EASE_OUT_EXPO }}
+			variants={
+				instant
+					? {
+							hidden: { opacity: 1, y: 0 },
+							visible: { opacity: 1, y: 0, transition: { duration: 0 } },
+						}
+					: {
+							hidden: { opacity: 0, y: 8 },
+							visible: {
+								opacity: 1,
+								y: 0,
+								transition: {
+									duration: sec(motionTokens.stagger.itemMs),
+									ease: EASE_OUT_EXPO,
+								},
+							},
+						}
+			}
 			className={className}
 			{...props}>
 			{children}
