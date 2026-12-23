@@ -199,11 +199,40 @@ public class SurgeryService(
             throw new BadRequestException("Invalid surgery id.");
 
         IQueryable<Surgery> visible = await VisibleQueryAsync(callerId, ct);
-        Surgery surgery =
-            await visible
-                .Include(s => s.EquipmentAssignments)
-                    .ThenInclude(e => e.SurgicalEquipment)
-                .FirstOrDefaultAsync(s => s.Id == surgeryId, ct)
+        // The form's own fields plus the equipment it lists, instead of the surgery row with every
+        // column and each assignment joined to the whole equipment row.
+        var surgery = await visible
+            .Where(s => s.Id == surgeryId)
+            .Select(s => new
+            {
+                s.Id,
+                s.Title,
+                s.AffiliationId,
+                s.DepartmentId,
+                s.ProcedureTypeId,
+                s.LeadSurgeonId,
+                s.ScheduledStartAt,
+                s.ScheduledEndAt,
+                s.TotalSlots,
+                s.CptCode,
+                s.IcdCode,
+                s.EstimatedBloodLossMl,
+                s.BloodProductsUsed,
+                s.PatientReferenceCode,
+                s.PatientBmi,
+                s.PatientComorbidities,
+                s.PrimaryDiagnosis,
+                Equipment = s.EquipmentAssignments
+                    .OrderBy(e => e.SurgicalEquipment.Name)
+                    .Select(e => new SurgeryEquipmentDto(
+                        e.SurgicalEquipmentId,
+                        e.SurgicalEquipment.Name,
+                        e.Quantity
+                    ))
+                    .ToList(),
+                s.RowVersion,
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Surgery not found.");
 
         return new SurgeryFormDto(
@@ -224,14 +253,7 @@ public class SurgeryService(
             surgery.PatientBmi,
             surgery.PatientComorbidities,
             surgery.PrimaryDiagnosis,
-            surgery
-                .EquipmentAssignments.OrderBy(e => e.SurgicalEquipment.Name)
-                .Select(e => new SurgeryEquipmentDto(
-                    e.SurgicalEquipmentId,
-                    e.SurgicalEquipment.Name,
-                    e.Quantity
-                ))
-                .ToList(),
+            surgery.Equipment,
             surgery.RowVersion
         );
     }
