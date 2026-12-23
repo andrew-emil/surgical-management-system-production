@@ -24,7 +24,9 @@ import {
 	Typography,
 } from "@mui/material";
 import { Add, Delete, Edit } from "@mui/icons-material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import axiosClient from "./../../axiosClient";
@@ -62,49 +64,33 @@ const AffiliationDetails = ({ affiliationId: affiliationIdProp }: AffiliationDet
 	// The router mounts this page bare, so the id comes from the query the list navigates to.
 	const [searchParams] = useSearchParams();
 	const affiliationId = affiliationIdProp ?? searchParams.get("id");
-	const [affiliation, setAffiliation] = useState<AffiliationDetail | null>(null);
-	const [loading, setLoading] = useState(true);
 	const [buttonLoading, setButtonLoading] = useState(false);
-	const [teams, setTeams] = useState<TeamPerformanceRow[]>([]);
 	const [error, setError] = useState<string | null>(null);
 	const [message, setMessage] = useState<string | null>(null);
 
-	useEffect(() => {
-		let active = true;
+	// One query for the affiliation, which carries its departments; deleting a department
+	// invalidates it rather than editing a local copy of the record.
+	const queryClient = useQueryClient();
+	const affiliationQuery = useQuery({
+		queryKey: queryKeys.affiliation(affiliationId ? Number(affiliationId) : null),
+		// GET /api/affiliations/{id} is the live surface (departments included).
+		// /admin/dashboard/team-performance/{id} has no endpoint in the .NET API, so there is no
+		// team data to load: the section below says so instead of showing an empty table.
+		queryFn: async () => {
+			const { data } = await axiosClient.get<AffiliationDetail>(
+				`/affiliations/${affiliationId}`
+			);
+			return data;
+		},
+		enabled: Boolean(affiliationId),
+	});
 
-		if (!affiliationId) {
-			setLoading(false);
-			return;
-		}
-
-		const fetchAllData = async () => {
-			try {
-				// GET /api/affiliations/{id} is the live surface (departments included).
-				// /admin/dashboard/team-performance/{id} has no endpoint in the .NET API, so there is
-				// no team data to load: the section below says so instead of showing an empty table.
-				const { data } = await axiosClient.get<AffiliationDetail>(
-					`/affiliations/${affiliationId}`
-				);
-
-				if (!active) return;
-				setAffiliation(data);
-				setTeams([]);
-			} catch (caught) {
-				if (active)
-					setError(
-						getApiMessage(caught, "The affiliation could not be loaded.")
-					);
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchAllData();
-
-		return () => {
-			active = false;
-		};
-	}, [affiliationId]);
+	const affiliation = affiliationQuery.data ?? null;
+	const teams: TeamPerformanceRow[] = [];
+	const loading = Boolean(affiliationId) && affiliationQuery.isPending;
+	const loadError = affiliationQuery.error
+		? getApiMessage(affiliationQuery.error, "The affiliation could not be loaded.")
+		: null;
 
 	const handleDeleteDepartment = async (departmentId: number) => {
 		setButtonLoading(true);
@@ -113,17 +99,9 @@ const AffiliationDetails = ({ affiliationId: affiliationIdProp }: AffiliationDet
 
 		try {
 			await axiosClient.delete(`/departments/${departmentId}`);
-			// Keep the other departments: the old filter compared with === and dropped them all.
-			setAffiliation((prev) =>
-				prev
-					? {
-							...prev,
-							departments: (prev.departments ?? []).filter(
-								(department) => department.id !== departmentId
-							),
-						}
-					: prev
-			);
+			await queryClient.invalidateQueries({
+				queryKey: queryKeys.affiliation(affiliationId ? Number(affiliationId) : null),
+			});
 			setMessage("department deleted successfully");
 		} catch (caught) {
 			setError(getApiMessage(caught, "The department could not be deleted."));
@@ -155,10 +133,10 @@ const AffiliationDetails = ({ affiliationId: affiliationIdProp }: AffiliationDet
 	return (
 		<Container sx={{ marginY: "1rem" }}>
 			<Card elevation={3} sx={{ mb: 4 }}>
-				{error && (
+				{(error || loadError) && (
 					<Alert severity="error" sx={{ marginBottom: "1rem" }}>
 						<AlertTitle>Error</AlertTitle>
-						{error}
+						{error ?? loadError}
 					</Alert>
 				)}
 				{message && (

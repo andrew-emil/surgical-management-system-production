@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import {
 	Alert,
 	Box,
@@ -41,36 +43,31 @@ const AffiliationPage = ({
 }: AffiliationPageProps = {}) => {
 	const routerNavigate = useNavigate();
 	const navigate = navigateProp ?? ((path: string) => routerNavigate(path));
-	const [affiliations, setAffiliations] = useState<AffiliationRow[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [loadError, setLoadError] = useState<string | null>(null);
 	const [pendingDelete, setPendingDelete] = useState<AffiliationRow | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(
 		null
 	);
 
-	const load = useCallback(async () => {
-		setLoading(true);
-		setLoadError(null);
-		try {
+	// The list is a query; a delete invalidates it so the table shows the server's answer.
+	const queryClient = useQueryClient();
+	const affiliationsQuery = useQuery({
+		queryKey: queryKeys.affiliations,
+		queryFn: async () => {
 			// The live surface is /api/affiliations and it answers a bare array; the old code called
 			// the singular /affiliation (404) and read .affiliations off the response.
-			const { data } = await axiosClient.get<AffiliationRow[] | { affiliations?: AffiliationRow[] }>(
-				"/affiliations"
-			);
-			setAffiliations(Array.isArray(data) ? data : (data.affiliations ?? []));
-		} catch (caught) {
-			setLoadError(getApiMessage(caught, "The affiliations could not be loaded."));
-			setAffiliations([]);
-		} finally {
-			setLoading(false);
-		}
-	}, []);
-
-	useEffect(() => {
-		void load();
-	}, [load]);
+			const { data } = await axiosClient.get<
+				AffiliationRow[] | { affiliations?: AffiliationRow[] }
+			>("/affiliations");
+			return Array.isArray(data) ? data : (data.affiliations ?? []);
+		},
+	});
+	const affiliations = affiliationsQuery.data ?? [];
+	const loading = affiliationsQuery.isPending;
+	const loadError = affiliationsQuery.error
+		? getApiMessage(affiliationsQuery.error, "The affiliations could not be loaded.")
+		: null;
+	const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.affiliations });
 
 	const handleDelete = async () => {
 		if (!pendingDelete) return;
