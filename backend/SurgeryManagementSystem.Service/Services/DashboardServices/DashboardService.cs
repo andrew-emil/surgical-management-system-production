@@ -33,16 +33,22 @@ public class DashboardService(IUnitOfWork unitOfWork, DashboardSettings settings
             .AsNoTracking()
             .Where(u => !u.IsDeleted && u.AccountStatus == AccountStatus.Active);
 
-        // Every active account with a role is clinical; the Admin role is not a doctor.
-        int doctors = await users.CountAsync(
-            u => u.RoleId != null && (u.Role == null || u.Role.Name != RoleNames.Admin),
-            ct
-        );
+        // Both user counts come back from one statement: they read the same filtered set, and two
+        // counts meant two round trips to answer one screen.
+        var counts = await users
+            .GroupBy(u => 1)
+            .Select(g => new
+            {
+                // Every active account with a role is clinical; the Admin role is not a doctor.
+                Doctors = g.Count(
+                    u => u.RoleId != null && (u.Role == null || u.Role.Name != RoleNames.Admin)
+                ),
+                Consultants = g.Count(u => u.Role != null && u.Role.Name == "Consultant"),
+            })
+            .FirstOrDefaultAsync(ct);
 
-        int consultants = await users.CountAsync(
-            u => u.Role != null && u.Role.Name == "Consultant",
-            ct
-        );
+        int doctors = counts?.Doctors ?? 0;
+        int consultants = counts?.Consultants ?? 0;
 
         int affiliations = await unitOfWork
             .Repository<Affiliation>()
