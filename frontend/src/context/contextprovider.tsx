@@ -11,11 +11,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
 	fetchMe,
 	logout as logoutRequest,
-	refresh,
 	type AuthUser,
 } from "../api/auth";
 import { queryKeys } from "../api/queryClient";
 import { setAccessToken, subscribeToAccessToken } from "../api/tokenStore";
+import { ensureSession, resetSession, setSession } from "../api/session";
 import { onSessionExpired } from "../axiosClient";
 import {
 	startNotifications,
@@ -89,25 +89,19 @@ export const ContextProvider = ({ children }: { children: ReactNode }) => {
 	useEffect(() => {
 		let active = true;
 
+		// ensureSession() is shared with the route loaders, so the token is restored once and a
+		// loader never sends a request before it exists.
 		const bootstrap = async () => {
-			const freshToken = await refresh();
+			const result = await ensureSession();
 			if (!active) return;
 
-			if (!freshToken) {
+			if (!result) {
 				setStatus("anonymous");
 				return;
 			}
 
-			try {
-				const me = await fetchMe();
-				if (!active) return;
-				setUser(me);
-				setStatus("authenticated");
-			} catch {
-				if (!active) return;
-				setAccessToken(null);
-				setStatus("anonymous");
-			}
+			setUser(result.user);
+			setStatus("authenticated");
 		};
 
 		void bootstrap();
@@ -118,6 +112,8 @@ export const ContextProvider = ({ children }: { children: ReactNode }) => {
 	}, []);
 
 	const clearSession = useCallback(() => {
+		resetSession();
+		setSession(null);
 		setAccessToken(null);
 		setUser(null);
 		setStatus("anonymous");
@@ -148,6 +144,7 @@ export const ContextProvider = ({ children }: { children: ReactNode }) => {
 	const signIn = useCallback(
 		(signedInUser: AuthUser) => {
 			setUser(signedInUser);
+			setSession(signedInUser);
 			setStatus("authenticated");
 			queryClient.setQueryData(queryKeys.me, signedInUser);
 		},
