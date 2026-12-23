@@ -16,10 +16,19 @@ import FeedbackForm from "./../../components/FeedbackForm";
 const SurgicalRolePage = () => {
 	const navigation = useNavigation();
 	const navigate = useNavigate();
-	const initialSurgicalRoles = useLoaderData();
+	// The loader answers { surgicalRoles } or { error }; the page used to hand that whole object to
+	// the table as rows, which crashed the route on "t.map is not a function".
+	const loaderData = useLoaderData() as
+		| { surgicalRoles: SurgicalRole[] }
+		| { error: string };
 
-	const [surgicalRoles, setSurgicalRoles] = useState(initialSurgicalRoles);
-	const [feedback, setFeedback] = useState({ message: "", error: "" });
+	const [surgicalRoles, setSurgicalRoles] = useState<SurgicalRole[]>(
+		"surgicalRoles" in loaderData ? loaderData.surgicalRoles : []
+	);
+	const [feedback, setFeedback] = useState({
+		message: "",
+		error: "error" in loaderData ? loaderData.error : "",
+	});
 	const [deletingId, setDeletingId] = useState<number | null>(null);
 
 	const isLoading = navigation.state === "loading";
@@ -34,9 +43,7 @@ const SurgicalRolePage = () => {
 			return;
 		}
 		setFeedback({ message: response.message, error: "" });
-		setSurgicalRoles((prev: SurgicalRole[]) =>
-			prev.filter((role: SurgicalRole) => role.id !== roleId)
-		);
+		setSurgicalRoles((prev) => prev.filter((role) => role.id !== roleId));
 		setDeletingId(null);
 	};
 
