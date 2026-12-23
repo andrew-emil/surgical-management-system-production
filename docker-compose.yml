@@ -54,7 +54,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-/hubs/notifications}
+        VITE_NOTIFICATIONS_STREAM_URL: ${VITE_NOTIFICATIONS_STREAM_URL:-/api/notifications/stream}
     container_name: surgery_web
     ports:
       - "${WEB_PORT:-8080}:80"
