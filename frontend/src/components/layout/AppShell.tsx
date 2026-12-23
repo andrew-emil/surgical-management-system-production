@@ -11,13 +11,20 @@ import {
 	ListItemButton,
 	ListItemIcon,
 	ListItemText,
+	Menu,
+	MenuItem,
 	Toolbar,
 	Typography,
 	useMediaQuery,
 	useTheme,
 } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
+import PersonIcon from "@mui/icons-material/Person";
+import { useNavigate } from "react-router-dom";
+import { useState as useReactState } from "react";
 
+import DarkModeButton from "../darkmodeButton";
+import { useStateContext } from "../../context/contextprovider";
 import { PageTransition } from "../ui/MotionPrimitives";
 
 export interface NavItem {
@@ -45,6 +52,13 @@ export function AppShell({ nav, title, children }: AppShellProps) {
 	const theme = useTheme();
 	const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
 	const [mobileOpen, setMobileOpen] = useState(false);
+	const [accountAnchor, setAccountAnchor] = useReactState<null | HTMLElement>(null);
+	const navigate = useNavigate();
+	const { logout } = useStateContext();
+
+	// The admin area used to carry the title and nothing else, so the theme toggle and the way out
+	// of the session existed on every other screen and not on these.
+	const accountMenuId = "admin-account-menu";
 
 	const navigation = (
 		<Box component="nav" aria-label={title} sx={{ py: 1 }}>
@@ -95,9 +109,43 @@ export function AppShell({ nav, title, children }: AppShellProps) {
 							<MenuIcon />
 						</IconButton>
 					)}
-					<Typography component="p" variant="subtitle1" sx={{ fontWeight: 600 }}>
+					<Typography component="p" variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
 						{title}
 					</Typography>
+					<DarkModeButton compact />
+					{/* A person icon rather than initials: initials are visible text, and an accessible
+					name that does not contain them is the label-content mismatch axe flags. */}
+					<IconButton
+						aria-label="Account menu"
+						aria-controls={accountMenuId}
+						aria-haspopup="true"
+						onClick={(event) => setAccountAnchor(event.currentTarget)}
+						sx={{ ml: 0.5 }}>
+						<PersonIcon />
+					</IconButton>
+					<Menu
+						id={accountMenuId}
+						anchorEl={accountAnchor}
+						open={accountAnchor !== null}
+						onClose={() => setAccountAnchor(null)}
+						anchorOrigin={{ vertical: "top", horizontal: "right" }}
+						transformOrigin={{ vertical: "top", horizontal: "right" }}>
+						<MenuItem
+							onClick={() => {
+								setAccountAnchor(null);
+								navigate("/account");
+							}}>
+							My account
+						</MenuItem>
+						<MenuItem
+							onClick={() => {
+								setAccountAnchor(null);
+								// Server-side too: POST /api/auth/logout clears the refresh cookie.
+								void logout();
+							}}>
+							Log Out
+						</MenuItem>
+					</Menu>
 				</Toolbar>
 			</AppBar>
 
