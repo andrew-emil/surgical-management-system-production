@@ -24,7 +24,9 @@ import Typography from "@mui/material/Typography";
 import { visuallyHidden } from "@mui/utils";
 import * as React from "react";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axiosClient from "../../axiosClient";
+import { queryKeys } from "../../api/queryClient";
 import { FormButton } from "../../components/StyledComponents";
 import { getApiMessage } from "../../types/errors";
 import { clinicalPalette, radii, spacingScale, typeScale, type ThemeMode } from "../../theme/tokens";
@@ -325,74 +327,65 @@ function SurgeryCard({
 }
 
 export default function Surgeries() {
-	const [rows, setRows] = React.useState<SurgeryRow[]>([]);
-	const [loading, setLoading] = React.useState(true);
-	const [error, setError] = React.useState<string | null>(null);
+	// The list is a query; selection, sorting and the page are the table's own state.
+	const queryClient = useQueryClient();
+	const surgeriesQuery = useQuery({
+		queryKey: queryKeys.surgeries("mine"),
+		queryFn: async () => {
+			// GET /api/surgeries?mine=true; the row is mapped to what this table draws.
+			const { data } = await axiosClient.get<{
+				items?: Array<{
+					id: string;
+					title: string;
+					status: string;
+					scheduledStartAt: string;
+					cptCode: string;
+					icdCode: string;
+				}>;
+			}>("/surgeries", { params: { mine: true, pageSize: 100 } });
+
+			return (data.items ?? []).map((surgery) => ({
+				id: surgery.id,
+				name: surgery.title,
+				status: surgery.status,
+				date: surgery.scheduledStartAt,
+				cptCode: surgery.cptCode,
+				icdCode: surgery.icdCode,
+				time: new Date(surgery.scheduledStartAt).toLocaleTimeString([], {
+					hour: "2-digit",
+					minute: "2-digit",
+				}),
+			}));
+		},
+	});
+
+	const rows = React.useMemo<SurgeryRow[]>(
+		() => surgeriesQuery.data ?? [],
+		[surgeriesQuery.data]
+	);
+	const loading = surgeriesQuery.isPending;
+	const error = surgeriesQuery.error
+		? getApiMessage(surgeriesQuery.error, "The surgeries could not be loaded.")
+		: null;
+
 	const [order, setOrder] = React.useState<Order>("asc");
 	const [orderBy, setOrderBy] = React.useState<keyof SurgeryRow>("name");
 	const [selected, setSelected] = React.useState<string[]>([]);
 	const [page, setPage] = React.useState(0);
 	const [rowsPerPage, setRowsPerPage] = React.useState(5);
 
-	React.useEffect(() => {
-		let active = true;
-
-		const fetchData = async () => {
-			try {
-				// GET /api/surgeries?mine=true; the row is mapped to what this table draws.
-				const { data } = await axiosClient.get<{
-					items?: Array<{
-						id: string;
-						title: string;
-						status: string;
-						scheduledStartAt: string;
-						cptCode: string;
-						icdCode: string;
-					}>;
-				}>("/surgeries", { params: { mine: true, pageSize: 100 } });
-
-				if (!active) return;
-				setRows(
-					(data.items ?? []).map((surgery) => ({
-						id: surgery.id,
-						name: surgery.title,
-						status: surgery.status,
-						date: surgery.scheduledStartAt,
-						cptCode: surgery.cptCode,
-						icdCode: surgery.icdCode,
-						time: new Date(surgery.scheduledStartAt).toLocaleTimeString([], {
-							hour: "2-digit",
-							minute: "2-digit",
-						}),
-					}))
-				);
-			} catch (caught) {
-				if (active)
-					setError(getApiMessage(caught, "The surgeries could not be loaded."));
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchData();
-
-		return () => {
-			active = false;
-		};
-	}, []);
-
 	const handleDeleteSelected = async () => {
 		const ids = [...selected];
 		setSelected([]);
-		setRows((prev) => prev.filter((row) => !ids.includes(row.id)));
 
 		for (const id of ids) {
 			try {
 				await axiosClient.delete(`/surgeries/${id}`);
-			} catch (caught) {
-				setError(getApiMessage(caught, "A surgery could not be deleted."));
+			} catch {
+				// The query below reports whatever the server ends up holding.
 			}
 		}
+		await queryClient.invalidateQueries({ queryKey: queryKeys.surgeries("mine") });
 	};
 
 	const handleRequestSort = (
