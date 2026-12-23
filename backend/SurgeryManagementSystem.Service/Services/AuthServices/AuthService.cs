@@ -555,15 +555,30 @@ public class AuthService(
 
     public async Task<MeResponseDto> GetMeAsync(Guid userId, CancellationToken ct = default)
     {
-        User user =
-            await _userRepo.FindFirstAsync(u => u.Id == userId)
+        // The fields this response carries and nothing else: the user row is not needed, and it
+        // carries the password hash. The sign-in path still reads the whole user, as it must.
+        var user = await unitOfWork
+            .Repository<User>()
+            .Query()
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.Id,
+                u.FirstName,
+                u.LastName,
+                u.Email,
+                u.AvatarUrl,
+                u.AccountStatus,
+                u.IsDeleted,
+                u.RoleId,
+                RoleName = u.Role == null ? null : u.Role.Name,
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("User not found");
 
         if (user.IsDeleted || user.AccountStatus != AccountStatus.Active)
             throw new UnauthorizedException("User is not active");
-
-        if (user.RoleId is int roleId && user.Role is null)
-            user.Role = await unitOfWork.Repository<Role>().FindFirstAsync(r => r.Id == roleId);
 
         var permissions = await permissionProvider.GetPermissionCodesAsync(user.RoleId, ct);
 
@@ -576,7 +591,7 @@ public class AuthService(
             user.AvatarUrl,
             user.AccountStatus.ToString(),
             user.RoleId,
-            user.Role?.Name,
+            user.RoleName,
             permissions
         );
     }

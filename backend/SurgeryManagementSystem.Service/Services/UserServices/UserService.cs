@@ -28,17 +28,68 @@ public class UserService(
         CancellationToken ct = default
     )
     {
-        User user = await unitOfWork
+        // The profile's own fields. The entity version loaded the whole user row, password hash
+        // included, plus every column of its role, department and affiliation, to fill this DTO.
+        var profile = await unitOfWork
             .Repository<User>()
             .Query()
             .AsNoTracking()
-            .Include(u => u.Role)
-            .Include(u => u.Department)
-            .Include(u => u.Affiliation)
-            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct)
+            .Where(u => u.Id == userId && !u.IsDeleted)
+            .Select(u => new
+            {
+                u.Id,
+                u.FirstName,
+                u.LastName,
+                u.Email,
+                u.PhoneNumber,
+                u.AvatarUrl,
+                u.AccountStatus,
+                RoleName = u.Role == null ? null : u.Role.Name,
+                u.RoleId,
+                DepartmentId = u.Department == null ? (int?)null : u.Department.Id,
+                DepartmentName = u.Department == null ? null : u.Department.Name,
+                DepartmentIsDeleted = u.Department == null ? false : u.Department.IsDeleted,
+                AffiliationId = u.Affiliation == null ? (int?)null : u.Affiliation.Id,
+                AffiliationName = u.Affiliation == null ? null : u.Affiliation.Name,
+                AffiliationAddress = u.Affiliation == null ? null : u.Affiliation.Address,
+                AffiliationCity = u.Affiliation == null ? null : u.Affiliation.City,
+                AffiliationCountry = u.Affiliation == null ? null : u.Affiliation.Country,
+                AffiliationLogoUrl = u.Affiliation == null ? null : u.Affiliation.LogoUrl,
+                AffiliationIsDeleted = u.Affiliation == null ? false : u.Affiliation.IsDeleted,
+                u.TotalVerifiedProcedures,
+                u.AveragePerformanceRating,
+                u.LastLoginAt,
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("User not found");
 
-        return MapToProfile(user);
+        return new UserProfileDto(
+            profile.Id,
+            profile.FirstName,
+            profile.LastName,
+            profile.Email,
+            profile.PhoneNumber,
+            profile.AvatarUrl,
+            profile.AccountStatus.ToString(),
+            profile.RoleName,
+            profile.RoleId,
+            profile.DepartmentId is null || profile.DepartmentIsDeleted
+                ? null
+                : new UserDepartmentDto(profile.DepartmentId.Value, profile.DepartmentName ?? string.Empty),
+            profile.AffiliationId is null || profile.AffiliationIsDeleted
+                ? null
+                : new UserAffiliationDto(
+                    profile.AffiliationId.Value,
+                    profile.AffiliationName ?? string.Empty,
+                    profile.AffiliationAddress ?? string.Empty,
+                    profile.AffiliationCity ?? string.Empty,
+                    profile.AffiliationCountry ?? string.Empty,
+                    profile.AffiliationLogoUrl
+                ),
+            profile.TotalVerifiedProcedures,
+            profile.AveragePerformanceRating,
+            profile.LastLoginAt
+        );
     }
 
     public async Task<UpdateAccountResponseDto> UpdateAccountAsync(
