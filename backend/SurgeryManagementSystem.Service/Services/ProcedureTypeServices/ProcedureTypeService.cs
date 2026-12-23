@@ -15,17 +15,32 @@ public class ProcedureTypeService(IUnitOfWork unitOfWork, IAuditWriter auditWrit
 {
     public async Task<IReadOnlyList<ProcedureTypeDto>> GetAllAsync(CancellationToken ct = default)
     {
-        // Materialised before mapping because SupervisionCategory is stored through a value
-        // converter, and asking EF to translate its ToString() is provider-specific.
-        List<ProcedureType> procedureTypes = await unitOfWork
+        // Four columns, not the entity: the DTO carries no timestamps. SupervisionCategory is
+        // projected as the enum and turned into its name in memory, because EF cannot translate
+        // ToString() over a value-converted property.
+        var rows = await unitOfWork
             .Repository<ProcedureType>()
             .Query()
             .AsNoTracking()
             .OrderBy(pt => pt.Name)
             .ThenBy(pt => pt.SupervisionCategory)
+            .Select(pt => new
+            {
+                pt.Id,
+                pt.Name,
+                pt.SupervisionCategory,
+                pt.StandardCptCode,
+            })
             .ToListAsync(ct);
 
-        return procedureTypes.Select(MapToDto).ToList();
+        return rows
+            .Select(pt => new ProcedureTypeDto(
+                pt.Id,
+                pt.Name,
+                pt.SupervisionCategory.ToString(),
+                pt.StandardCptCode
+            ))
+            .ToList();
     }
 
     public async Task<ProcedureTypeDto> GetByIdAsync(
@@ -36,14 +51,27 @@ public class ProcedureTypeService(IUnitOfWork unitOfWork, IAuditWriter auditWrit
         if (procedureTypeId <= 0)
             throw new BadRequestException("Invalid procedure type ID");
 
-        ProcedureType procedureType = await unitOfWork
+        var row = await unitOfWork
             .Repository<ProcedureType>()
             .Query()
             .AsNoTracking()
-            .FirstOrDefaultAsync(pt => pt.Id == procedureTypeId, ct)
+            .Where(pt => pt.Id == procedureTypeId)
+            .Select(pt => new
+            {
+                pt.Id,
+                pt.Name,
+                pt.SupervisionCategory,
+                pt.StandardCptCode,
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Procedure type not found");
 
-        return MapToDto(procedureType);
+        return new ProcedureTypeDto(
+            row.Id,
+            row.Name,
+            row.SupervisionCategory.ToString(),
+            row.StandardCptCode
+        );
     }
 
     public async Task<ProcedureTypeDto> CreateAsync(
