@@ -8,6 +8,8 @@ import {
 	Skeleton,
 } from "@mui/material";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../../api/queryClient";
 import { useSearchParams } from "react-router-dom";
 
 import axiosClient from "../../axiosClient";
@@ -48,7 +50,6 @@ const EditAffiliation = ({ affiliationId: affiliationIdProp }: EditAffiliationPr
 	const affiliationId = affiliationIdProp ?? searchParams.get("id");
 	const [error, setError] = useState<string | null>(null);
 	const [message, setMessage] = useState<string | null>(null);
-	const [loading, setLoading] = useState(true);
 	const [affiliation, setAffiliation] = useState<AffiliationDetail | null>(null);
 	const [buttonLoading, setButtonLoading] = useState(false);
 	const [selectedType, setSelectedType] = useState<string | null>(null);
@@ -58,42 +59,32 @@ const EditAffiliation = ({ affiliationId: affiliationIdProp }: EditAffiliationPr
 	const cityRef = useRef<HTMLInputElement | null>(null);
 	const addressRef = useRef<HTMLInputElement | null>(null);
 
+	const affiliationQuery = useQuery({
+		queryKey: queryKeys.affiliationDetail(affiliationId),
+		queryFn: async () => {
+			const { data } = await axiosClient.get<AffiliationDetail>(
+				`/affiliations/${affiliationId}`
+			);
+			return data;
+		},
+		enabled: Boolean(affiliationId),
+	});
+
+	// Seed the form once, so a refetch cannot overwrite what the user has typed.
+	const seeded = useRef(false);
 	useEffect(() => {
-		let active = true;
+		const data = affiliationQuery.data;
+		if (!data || seeded.current) return;
+		seeded.current = true;
 
-		if (!affiliationId) {
-			setLoading(false);
-			return;
-		}
+		setAffiliation(data);
+		const match = institutionTypes.find(
+			(type) => type.toLowerCase() === data.institution_type?.toLowerCase()
+		);
+		setSelectedType(match ?? institutionTypes[0]);
+	}, [affiliationQuery.data]);
 
-		const fetchAffiliationData = async () => {
-			try {
-				const { data } = await axiosClient.get<AffiliationDetail>(
-					`/affiliations/${affiliationId}`
-				);
-				if (!active) return;
-
-				setAffiliation(data);
-				const match = institutionTypes.find(
-					(type) => type.toLowerCase() === data.institution_type?.toLowerCase()
-				);
-				setSelectedType(match ?? institutionTypes[0]);
-			} catch (caught) {
-				if (active)
-					setError(
-						getApiMessage(caught, "The affiliation could not be loaded.")
-					);
-			} finally {
-				if (active) setLoading(false);
-			}
-		};
-
-		void fetchAffiliationData();
-
-		return () => {
-			active = false;
-		};
-	}, [affiliationId]);
+	const loading = Boolean(affiliationId) && affiliationQuery.isPending;
 
 	const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
