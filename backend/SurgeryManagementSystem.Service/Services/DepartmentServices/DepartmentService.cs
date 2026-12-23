@@ -26,16 +26,43 @@ public class DepartmentService(IUnitOfWork unitOfWork) : IDepartmentService
         if (!affiliationExists)
             throw new NotFoundException("Affiliation not found");
 
-        List<Department> departments = await unitOfWork
+        // The seven columns the response carries, instead of the department row joined to the whole
+        // affiliation row.
+        var rows = await unitOfWork
             .Repository<Department>()
             .Query()
             .AsNoTracking()
-            .Include(d => d.Affiliation)
             .Where(d => d.AffiliationId == affiliationId && !d.IsDeleted)
             .OrderBy(d => d.Name)
+            .Select(d => new
+            {
+                d.Id,
+                d.Name,
+                d.AffiliationId,
+                AffiliationName = d.Affiliation.Name,
+                AffiliationCity = d.Affiliation.City,
+                AffiliationCountry = d.Affiliation.Country,
+                AffiliationLogoUrl = d.Affiliation.LogoUrl,
+                AffiliationIsDeleted = d.Affiliation.IsDeleted,
+            })
             .ToListAsync(ct);
 
-        return departments.Select(MapToResponse).ToList();
+        return rows
+            .Select(d => new DepartmentResponseDto(
+                d.Id,
+                d.Name,
+                d.AffiliationId,
+                d.AffiliationIsDeleted
+                    ? null
+                    : new DepartmentAffiliationDto(
+                        d.AffiliationId,
+                        d.AffiliationName,
+                        d.AffiliationCity,
+                        d.AffiliationCountry,
+                        d.AffiliationLogoUrl
+                    )
+            ))
+            .ToList();
     }
 
     public async Task<DepartmentResponseDto> GetDepartmentByIdAsync(
@@ -46,15 +73,39 @@ public class DepartmentService(IUnitOfWork unitOfWork) : IDepartmentService
         if (departmentId <= 0)
             throw new BadRequestException("Invalid department ID");
 
-        Department department = await unitOfWork
+        var row = await unitOfWork
             .Repository<Department>()
             .Query()
             .AsNoTracking()
-            .Include(d => d.Affiliation)
-            .FirstOrDefaultAsync(d => d.Id == departmentId && !d.IsDeleted, ct)
+            .Where(d => d.Id == departmentId && !d.IsDeleted)
+            .Select(d => new
+            {
+                d.Id,
+                d.Name,
+                d.AffiliationId,
+                AffiliationName = d.Affiliation.Name,
+                AffiliationCity = d.Affiliation.City,
+                AffiliationCountry = d.Affiliation.Country,
+                AffiliationLogoUrl = d.Affiliation.LogoUrl,
+                AffiliationIsDeleted = d.Affiliation.IsDeleted,
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Department not found");
 
-        return MapToResponse(department);
+        return new DepartmentResponseDto(
+            row.Id,
+            row.Name,
+            row.AffiliationId,
+            row.AffiliationIsDeleted
+                ? null
+                : new DepartmentAffiliationDto(
+                    row.AffiliationId,
+                    row.AffiliationName,
+                    row.AffiliationCity,
+                    row.AffiliationCountry,
+                    row.AffiliationLogoUrl
+                )
+        );
     }
 
     public async Task<IReadOnlyList<DepartmentDoctorDto>> GetDepartmentDoctorsAsync(
@@ -78,7 +129,6 @@ public class DepartmentService(IUnitOfWork unitOfWork) : IDepartmentService
             .Repository<User>()
             .Query()
             .AsNoTracking()
-            .Include(u => u.Role)
             .Where(u => u.DepartmentId == departmentId && !u.IsDeleted)
             .OrderBy(u => u.FirstName)
             .ThenBy(u => u.LastName)
