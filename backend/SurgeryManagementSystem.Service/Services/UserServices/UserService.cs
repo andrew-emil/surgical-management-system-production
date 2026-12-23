@@ -335,39 +335,58 @@ public class UserService(
         CancellationToken ct = default
     )
     {
-        User user = await unitOfWork
+        // The caller's role name and its parent's id, then that parent role's requirements: the
+        // user row and its whole role graph are not needed for either.
+        var user = await unitOfWork
             .Repository<User>()
             .Query()
             .AsNoTracking()
-            .Include(u => u.Role)
-                .ThenInclude(r => r!.ParentRole)
-                    .ThenInclude(pr => pr!.TrainingRequirements)
-                        .ThenInclude(tr => tr.ProcedureType)
-            .Include(u => u.Role)
-                .ThenInclude(r => r!.ParentRole)
-                    .ThenInclude(pr => pr!.TrainingRequirements)
-                        .ThenInclude(tr => tr.MinimumSurgicalRole)
-            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct)
+            .Where(u => u.Id == userId && !u.IsDeleted)
+            .Select(u => new
+            {
+                RoleName = u.Role == null ? null : u.Role.Name,
+                ParentRoleId =
+                    u.Role == null || u.Role.ParentRole == null ? (int?)null : u.Role.ParentRole.Id,
+            })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("User not found");
 
         if (
-            user.Role is null
-            || user.Role.Name.Equals("Admin", StringComparison.OrdinalIgnoreCase)
-            || user.Role.ParentRole is null
+            user.RoleName is null
+            || user.RoleName.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+            || user.ParentRoleId is null
         )
         {
             return [];
         }
 
-        return user.Role.ParentRole.TrainingRequirements
+        var requirements = await unitOfWork
+            .Repository<RoleTrainingRequirement>()
+            .Query()
+            .AsNoTracking()
+            .Where(tr => tr.RoleId == user.ParentRoleId)
             .OrderBy(tr => tr.ProcedureTypeId)
+            .Select(tr => new
+            {
+                tr.Id,
+                tr.ProcedureTypeId,
+                ProcedureName = tr.ProcedureType.Name,
+                tr.ProcedureType.SupervisionCategory,
+                tr.MinimumSurgicalRoleId,
+                MinimumSurgicalRoleName =
+                    tr.MinimumSurgicalRole == null ? null : tr.MinimumSurgicalRole.Name,
+                tr.RequiredCount,
+            })
+            .ToListAsync(ct);
+
+        return requirements
             .Select(tr => new RoleTrainingRequirementDto(
                 tr.Id,
                 tr.ProcedureTypeId,
-                tr.ProcedureType.Name,
-                tr.ProcedureType.SupervisionCategory.ToString(),
+                tr.ProcedureName,
+                tr.SupervisionCategory.ToString(),
                 tr.MinimumSurgicalRoleId,
-                tr.MinimumSurgicalRole?.Name,
+                tr.MinimumSurgicalRoleName,
                 tr.RequiredCount
             ))
             .ToList();
