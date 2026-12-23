@@ -8,7 +8,10 @@ import {
 	TextField,
 	Typography
 } from "@mui/material";
-import { useLoaderData, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { fetchSurgicalRoles } from "../../services/apiSurgery";
+import { queryKeys } from "../../api/queryClient";
 import { Form, useActionData, useNavigation } from "react-router-dom";
 import { FormContainer } from "../../components/StyledComponents";
 import FeedbackForm from './../../components/FeedbackForm';
@@ -17,7 +20,11 @@ export default function RequestPage() {
 	const { id } = useParams();
 	const [query] = useSearchParams()
 	const consultantId = query.get("consultantId");
-	const rolesData = useLoaderData();
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.surgicalRoles,
+		queryFn: fetchSurgicalRoles,
+	});
+	const rolesData = rolesQuery.data ?? [];
 	const actionData = useActionData();
 	const navigation = useNavigation();
 

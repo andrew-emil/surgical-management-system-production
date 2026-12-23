@@ -6,12 +6,10 @@ import {
 	FormHelperText,
 } from "@mui/material";
 import { useState } from "react";
-import {
-	Form,
-	useActionData,
-	useLoaderData,
-	useNavigation,
-} from "react-router";
+import { Form, useActionData, useNavigation } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { fetchPermissions } from "../../services/apiRoles";
+import { queryKeys } from "../../api/queryClient";
 import FeedbackForm from "../../components/FeedbackForm";
 import {
 	FormButton,
@@ -23,7 +21,15 @@ import {
 const RoleAssignmentPage = () => {
 	const [selectedPermissions, setSelectedPermissions] = useState<number[]>([]);
 
-	const permissions = useLoaderData();
+	const permissionsQuery = useQuery({
+		queryKey: queryKeys.rolePermissions(null),
+		queryFn: async () => {
+			const result = await fetchPermissions();
+			if ("error" in result) throw new Error(result.error);
+			return result;
+		},
+	});
+	const permissions = permissionsQuery.data;
 	const actionData = useActionData();
 	const navigation = useNavigation();
 
@@ -59,17 +65,21 @@ const RoleAssignmentPage = () => {
 								gridTemplateColumns: "repeat(2, 1fr)",
 								gap: 1,
 							}}>
-							{permissions.map((permission: { id: number }) => (
+							{permissions.map((permission) => (
 								<FormControlLabel
-									key={permission.id}
+									key={permission.id ?? permission.code}
 									control={
 										<Checkbox
-											checked={selectedPermissions.includes(permission.id)}
+											checked={
+												permission.id !== undefined &&
+												selectedPermissions.includes(permission.id)
+											}
 											onChange={() =>
+												permission.id !== undefined &&
 												setSelectedPermissions((prev) =>
-													prev.includes(permission.id)
+													prev.includes(permission.id!)
 														? prev.filter((id: number) => id !== permission.id)
-														: [...prev, permission.id]
+														: [...prev, permission.id!]
 												)
 											}
 										/>

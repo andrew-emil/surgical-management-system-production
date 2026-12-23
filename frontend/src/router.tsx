@@ -50,8 +50,6 @@ import SurgicalRolePage from "./views/surgical-roles/SurgicalRoles";
 import Error from "./Error";
 
 //loaders
-import { requestPageLoader } from "./loaders/requestPageLoader";
-import { roleAssignmentLoader } from "./loaders/roleAssignmentLoader";
 import { loader as surgeryDetailsLoader } from "./loaders/surgeryDetailsLoader";
 
 //actions
@@ -118,7 +116,6 @@ const router = createBrowserRouter([
 			{
 				path: "/surgeries-request/:id",
 				element: <RequestPage />,
-				loader: requestPageLoader,
 				action: requestPageAction,
 			},
 
@@ -139,7 +136,6 @@ const router = createBrowserRouter([
 			{
 				path: "/role-assign/:roleId",
 				element: <RoleAssignmentPage />,
-				loader: roleAssignmentLoader,
 				action: roleAssignmentAction,
 			},
 			{
