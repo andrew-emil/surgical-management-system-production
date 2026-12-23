@@ -223,41 +223,69 @@ public class UserService(
         CancellationToken ct = default
     )
     {
-        User user = await unitOfWork
+        // Two projections: the user's role id (not the user row with its password hash), and the
+        // progress counters with the procedure's two columns. SupervisionCategory stays the enum
+        // and is named in memory, because it sits behind a value converter.
+        var user = await unitOfWork
             .Repository<User>()
             .Query()
             .AsNoTracking()
-            .Include(u => u.Role)
-                .ThenInclude(r => r!.TrainingRequirements)
-                    .ThenInclude(tr => tr.ProcedureType)
-            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct)
+            .Where(u => u.Id == userId && !u.IsDeleted)
+            .Select(u => new { u.RoleId })
+            .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("User not found");
 
-        List<UserProcedureProgress> progressRecords = await unitOfWork
+        var requirements = user.RoleId is null
+            ? []
+            : await unitOfWork
+                .Repository<RoleTrainingRequirement>()
+                .Query()
+                .AsNoTracking()
+                .Where(tr => tr.RoleId == user.RoleId)
+                .OrderBy(tr => tr.Id)
+                .Select(tr => new
+                {
+                    tr.ProcedureTypeId,
+                    ProcedureName = tr.ProcedureType.Name,
+                    tr.ProcedureType.SupervisionCategory,
+                    tr.RequiredCount,
+                })
+                .ToListAsync(ct);
+
+        var progressRecords = await unitOfWork
             .Repository<UserProcedureProgress>()
             .Query()
             .AsNoTracking()
-            .Include(p => p.ProcedureType)
             .Where(p => p.UserId == userId)
+            .Select(p => new
+            {
+                p.ProcedureTypeId,
+                ProcedureName = p.ProcedureType.Name,
+                p.ProcedureType.SupervisionCategory,
+                p.CompletedCount,
+                p.LastCompletedAt,
+            })
             .ToListAsync(ct);
 
-        Dictionary<int, UserProcedureProgress> progressByProcedure =
-            progressRecords.ToDictionary(p => p.ProcedureTypeId);
+        Dictionary<int, (int CompletedCount, DateTimeOffset? LastCompletedAt)> progressByProcedure =
+            progressRecords.ToDictionary(
+                p => p.ProcedureTypeId,
+                p => (p.CompletedCount, p.LastCompletedAt)
+            );
 
         List<UserTrainingProgressDto> results = [];
         HashSet<int> coveredProcedures = [];
 
-        if (user.Role is not null)
+        foreach (var req in requirements)
         {
-            foreach (RoleTrainingRequirement req in user.Role.TrainingRequirements)
             {
                 coveredProcedures.Add(req.ProcedureTypeId);
                 progressByProcedure.TryGetValue(
                     req.ProcedureTypeId,
-                    out UserProcedureProgress? progress
+                    out (int CompletedCount, DateTimeOffset? LastCompletedAt) progress
                 );
 
-                int completed = progress?.CompletedCount ?? 0;
+                int completed = progress.CompletedCount;
                 int required = req.RequiredCount;
                 int remaining = Math.Max(required - completed, 0);
                 decimal percentage = required > 0
@@ -267,19 +295,19 @@ public class UserService(
                 results.Add(
                     new UserTrainingProgressDto(
                         req.ProcedureTypeId,
-                        req.ProcedureType.Name,
-                        req.ProcedureType.SupervisionCategory.ToString(),
+                        req.ProcedureName,
+                        req.SupervisionCategory.ToString(),
                         completed,
                         required,
                         remaining,
                         percentage,
-                        progress?.LastCompletedAt
+                        progress.LastCompletedAt
                     )
                 );
             }
         }
 
-        foreach (UserProcedureProgress progress in progressRecords)
+        foreach (var progress in progressRecords)
         {
             if (coveredProcedures.Contains(progress.ProcedureTypeId))
                 continue;
@@ -288,8 +316,8 @@ public class UserService(
             results.Add(
                 new UserTrainingProgressDto(
                     progress.ProcedureTypeId,
-                    progress.ProcedureType.Name,
-                    progress.ProcedureType.SupervisionCategory.ToString(),
+                    progress.ProcedureName,
+                    progress.SupervisionCategory.ToString(),
                     completed,
                     RequiredCount: 0,
                     RemainingCount: 0,
