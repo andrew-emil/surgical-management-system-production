@@ -507,3 +507,8 @@ npm-debug.log*
 .env.local
 .env.*.local
 !.env.example
+
+# Playwright: reports and traces are generated, screenshots are evidence for a human to look at
+frontend/e2e/report/
+frontend/e2e/screens/
+frontend/test-results/
