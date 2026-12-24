@@ -166,9 +166,18 @@ Green: 1 auth, 2 session, 3 authorization, 6 notifications, 7 error states, 8 ac
 five pages plus a keyboard pass), 9 visual, 99 rate limiting and lockout. 99 is numbered last on
 purpose: its burst leaves the address throttled for the API's 60-second window.
 
-Not green: 5, create surgery. The screen is a stepper whose steps carry their own next and complete
-buttons, and the script needs the required set filled (Name, Slots, Date, Time, CPT, ICD, affiliation,
-department, procedure type) before it can submit. Marked fixme with that reason rather than deleted.
+5, create surgery, is green as of 24 Dec, and getting it there found two product faults rather than
+test ones. The screen fetched `/procedure-types` once on mount and stored the response unwrapped, while
+the API answers with a bare array, so the Procedure Type select was empty and the form refused to
+advance with "Procedure is required"; it now unwraps the way the two lookups above it already did. And
+a fresh database had no procedure types at all, so a clean install could not create a surgery: the
+startup seeder now creates seven (Laparoscopic Cholecystectomy, Open Inguinal Hernia Repair,
+Laparoscopic and Open Appendectomy, Total Thyroidectomy, Modified Radical Mastectomy, Below-Knee
+Amputation) behind `Seed:ProcedureTypes`, on in Development and off by default elsewhere.
+
+The green was taken on a brand-new database (`freshcheck`: created empty, migrated and seeded by the
+API on start, seven procedure types present, script 5 passing with no test-side creation), not on a
+database the suite had already touched.
 
 Two things the suite taught us while being written, both now comments in the scripts: the notification
 body is validated, so a one-word message is a 400 rather than a delivered event; and the live-update
@@ -191,7 +200,7 @@ it is copied into `.github/workflows/`, nothing runs on push.
 | 4 | TS batches 3-5, dead code removal | 0 JS/JSX, lint clean | `npm run typecheck && npm run lint && npm run build` |
 | 5 | UI system, motion, and rewiring the admin + dashboard screens (section 12) | tokens only, a11y pass, nine screens on `/api/...` | Lighthouse a11y >= 95, screenshot review, browser run per screen |
 | 6 | docker-compose all three | clean-clone one-command stack | compose up from clean clone, Playwright full run |
-| 7 | E2E + CI | all 9 scripts green in CI | GitHub Actions run - **not met yet**: 8 of 9 scripts written and green against a live stack (5 is still fixme), and the workflow is in `docs/ci/e2e.yml` rather than `.github/workflows` because this branch's token has no `workflow` scope |
+| 7 | E2E + CI | all 9 scripts green in CI | 9 of 9 scripts green against a fresh stack, and the CI run is the half that is missing: the workflow is in `docs/ci/e2e.yml` rather than `.github/workflows` because this branch's token has no `workflow` scope |
 
 ## 9. Audit reconciliation (frontend-audit/ in surgery-website)
 

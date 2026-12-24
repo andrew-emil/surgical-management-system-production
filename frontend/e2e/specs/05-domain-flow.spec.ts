@@ -20,28 +20,28 @@ async function pickFirst(page: import("@playwright/test").Page, id: string, what
 	await expect(select).toHaveText(/[A-Za-z]/, { timeout: 10_000 });
 }
 
-/**
- * NOT PASSING, 24 Dec, and it is a product finding rather than a selector problem. Steps one and two
- * drive fine. Step one cannot be completed because the Procedure Type select never fills: the screen
- * fetches /procedure-types once on mount and stores the response without unwrapping it, while the API
- * answers with a bare array, so the list it renders is empty and the form refuses to advance with
- * "Procedure is required". Two things have to be true before this script can go green: the screen has
- * to read the array it is given (or the API has to answer in the envelope the screen expects), and a
- * fresh stack has to have at least one procedure type - the seeder creates roles, affiliations and
- * departments but none of these, so a new install cannot create a surgery at all until an admin adds
- * one by hand on the Procedure Types screen.
- */
-test.fixme("5. create a surgery, see it in the list and in its details", async ({ page }) => {
-	const name = `E2E case ${Date.now()}`;
+test("5. create a surgery, see it in the list and in its details", async ({ page }) => {
+	const stamp = Date.now();
+	const name = `E2E case ${stamp}`;
+	// A unique slot per run: the API refuses a surgeon who already leads a surgery at that time, so a
+	// fixed date made the second run of the suite fail against the first run's case.
+	// A slot a few days out, with the minute taken from the run so two runs cannot book the same one:
+	// the API refuses a surgeon who already leads a surgery at that time, and a fixed slot made the
+	// second run fail against the first run's case.
+	const date = "2026-12-30";
+	const hour = 8 + (stamp % 11);
+	const minute = String(Math.floor(stamp / 11) % 60).padStart(2, "0");
+	const startTime = `${String(hour).padStart(2, "0")}:${minute}`;
+	const endTime = `${String(hour + 1).padStart(2, "0")}:${minute}`;
 	await signInThroughUi(page);
 	await page.goto("/create_surgery");
 	await expect(page.getByLabel(/^Name/)).toBeVisible({ timeout: 20_000 });
 
 	await page.getByLabel(/^Name/).fill(name);
 	await page.getByLabel(/^Slots/).fill("1");
-	await page.getByLabel(/^Date/).fill("2026-12-28");
-	await page.getByLabel(/^Time/).fill("10:00");
-	await page.getByLabel(/^Estimated/).fill("11:00");
+	await page.getByLabel(/^Date/).fill(date);
+	await page.getByLabel(/^Time/).fill(startTime);
+	await page.getByLabel(/^Estimated/).fill(endTime);
 	await page.getByLabel(/^CPT/).fill("47562");
 	await page.getByLabel(/^ICD/).fill("K80.20");
 
@@ -53,12 +53,19 @@ test.fixme("5. create a surgery, see it in the list and in its details", async (
 
 	// Step two: the team. The lead surgeon is the one required choice.
 	await expect(page.getByText(/surgery team/i).first()).toBeVisible({ timeout: 15_000 });
+	// The signed-in admin is the lead surgeon, so the case lands on the list this session reads
+	// ("my surgeries"). Picking whichever surgeon happens to be first made the script pass alone and
+	// fail in a full run, where earlier scripts have added other accounts.
 	const surgeon = page.locator("[id$='-select']").last();
 	await expect(surgeon).toBeEnabled({ timeout: 15_000 });
 	await surgeon.click();
 	await expect(page.getByRole("option").first()).toBeVisible();
-	await page.keyboard.press("ArrowDown");
-	await page.keyboard.press("Enter");
+	const admin = page.getByRole("option", { name: /andrew|emil|admin/i }).first();
+	if (await admin.count()) await admin.click();
+	else {
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Enter");
+	}
 
 	await page.getByRole("button", { name: "Complete Step" }).click();
 
@@ -66,8 +73,13 @@ test.fixme("5. create a surgery, see it in the list and in its details", async (
 	await expect(page.getByText(/review surgery/i).first()).toBeVisible({ timeout: 15_000 });
 	await page.getByRole("button", { name: "Confirm Surgery" }).click();
 
+	// The screen navigates on success and stays put with an error on failure, so the wait is the
+	// assertion: without it the script would walk to the list and report the wrong thing.
+	await expect(page, "the create request is accepted").toHaveURL(/\/surgeries/, {
+		timeout: 20_000,
+	});
+
 	// The case is in the list, and opens.
-	await page.goto("/surgeries");
 	const row = page.getByText(name, { exact: false }).first();
 	await expect(row).toBeVisible({ timeout: 20_000 });
 	await row.click();

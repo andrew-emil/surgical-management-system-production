@@ -142,7 +142,11 @@ function StepOne({ payload, setPayload, onComplete }: StepProps) {
 		axiosClient
 			.get("/procedure-types", { withCredentials: true })
 			.then(({ data }) => {
-				setProcedureTypeData(data);
+				// Same shape as the two lookups above: the API answers with a bare array, and a
+				// response that arrives wrapped is unwrapped rather than dropped. Storing the
+				// response as it came left the Procedure Type select empty and the form stuck on
+				// "Procedure is required".
+				setProcedureTypeData(Array.isArray(data) ? data : (data.items ?? []));
 				setLoading(false);
 			})
 			.catch(() => {});

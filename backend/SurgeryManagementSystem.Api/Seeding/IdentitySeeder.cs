@@ -56,6 +56,22 @@ public static class IdentitySeeder
         ),
     ];
 
+    /// <summary>
+    /// The clinical catalog the create-surgery form needs. Empty on a fresh install, which left the
+    /// form's Procedure Type select with nothing to offer and the form unable to submit. Seeded only
+    /// when Seed:ProcedureTypes is on (Development), because a real deployment owns its own catalog.
+    /// </summary>
+    private static readonly IReadOnlyList<(string Name, SupervisionCategory Category, string Cpt)> SeedProcedureTypes =
+    [
+        ("Laparoscopic Cholecystectomy", SupervisionCategory.Supervised, "47562"),
+        ("Open Inguinal Hernia Repair", SupervisionCategory.Supervised, "49505"),
+        ("Laparoscopic Appendectomy", SupervisionCategory.Supervised, "44970"),
+        ("Open Appendectomy", SupervisionCategory.Assistance, "44950"),
+        ("Total Thyroidectomy", SupervisionCategory.Assistance, "60240"),
+        ("Modified Radical Mastectomy", SupervisionCategory.Independent, "19303"),
+        ("Below-Knee Amputation", SupervisionCategory.Observation, "27880"),
+    ];
+
     public static async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
         await using AsyncServiceScope scope = services.CreateAsyncScope();
@@ -80,6 +96,12 @@ public static class IdentitySeeder
             Role adminRole = await SeedAdminRoleAsync(db, ct);
             await SeedRolesAsync(db, newlyAddedPermissions, ct);
             await SeedAffiliationsAndDepartmentsAsync(db, ct);
+            await SeedProcedureTypesAsync(
+                db,
+                scope.ServiceProvider.GetRequiredService<IConfiguration>(),
+                logger,
+                ct
+            );
             await SeedAdminUserAsync(
                 db,
                 scope.ServiceProvider.GetRequiredService<IConfiguration>(),
@@ -93,6 +115,44 @@ public static class IdentitySeeder
         {
             logger.LogError(ex, "Identity seeding failed.");
         }
+    }
+
+    private static async Task SeedProcedureTypesAsync(
+        AppDbContext db,
+        IConfiguration configuration,
+        ILogger logger,
+        CancellationToken ct
+    )
+    {
+        if (!configuration.GetValue<bool>("Seed:ProcedureTypes"))
+            return;
+
+        HashSet<string> existing = (
+            await db.ProcedureTypes.Select(p => p.Name).ToListAsync(ct)
+        ).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        int added = 0;
+        foreach ((string name, SupervisionCategory category, string cpt) in SeedProcedureTypes)
+        {
+            if (existing.Contains(name))
+                continue;
+
+            db.ProcedureTypes.Add(
+                new ProcedureType
+                {
+                    Name = name,
+                    SupervisionCategory = category,
+                    StandardCptCode = cpt,
+                }
+            );
+            added++;
+        }
+
+        if (added == 0)
+            return;
+
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Seeded {Count} procedure types.", added);
     }
 
     private static async Task<HashSet<string>> SeedPermissionsAsync(
