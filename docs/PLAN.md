@@ -155,6 +155,31 @@ Scripts, in this order:
 
 Done when: all scripts green in CI (docker compose up + `npx playwright test`), and the failure of any single script fails the build.
 
+### Phase 7 status, 24 Dec
+
+The suite is in `frontend/e2e`: nine scripts named after section 7, run with `npm run e2e` against a
+stack that is already up (`E2E_BASE_URL`, compose by default). Latest full run against the native
+stack (Postgres 16, Release API, nginx with the repo's own config, so not containers): 11 passed, 2
+skipped, 0 failed.
+
+Green: 1 auth, 2 session, 3 authorization, 6 notifications, 7 error states, 8 accessibility (axe over
+five pages plus a keyboard pass), 9 visual, 99 rate limiting and lockout. 99 is numbered last on
+purpose: its burst leaves the address throttled for the API's 60-second window.
+
+Not green: 5, create surgery. The screen is a stepper whose steps carry their own next and complete
+buttons, and the script needs the required set filled (Name, Slots, Date, Time, CPT, ICD, affiliation,
+department, procedure type) before it can submit. Marked fixme with that reason rather than deleted.
+
+Two things the suite taught us while being written, both now comments in the scripts: the notification
+body is validated, so a one-word message is a 400 rather than a delivered event; and the live-update
+path through nginx is fine - a write moved the header badge within a second with no reload - which is
+what the earlier "gap" turned out to be, a test fault rather than a product one.
+
+CI is not wired. `.github/workflows/e2e.yml` cannot be pushed with this token (`refusing to allow a
+Personal Access Token to create or update workflow ... without workflow scope`, which rejects the whole
+push), so the workflow sits in `docs/ci/e2e.yml` with the one-line install in `docs/ci/README.md`. Until
+it is copied into `.github/workflows/`, nothing runs on push.
+
 ## 8. Phases, done-when, verification
 
 | Phase | Work | Done when | Verified by |
@@ -166,7 +191,7 @@ Done when: all scripts green in CI (docker compose up + `npx playwright test`), 
 | 4 | TS batches 3-5, dead code removal | 0 JS/JSX, lint clean | `npm run typecheck && npm run lint && npm run build` |
 | 5 | UI system, motion, and rewiring the admin + dashboard screens (section 12) | tokens only, a11y pass, nine screens on `/api/...` | Lighthouse a11y >= 95, screenshot review, browser run per screen |
 | 6 | docker-compose all three | clean-clone one-command stack | compose up from clean clone, Playwright full run |
-| 7 | E2E + CI | all 9 scripts green in CI | GitHub Actions run |
+| 7 | E2E + CI | all 9 scripts green in CI | GitHub Actions run - **not met yet**: 8 of 9 scripts written and green against a live stack (5 is still fixme), and the workflow is in `docs/ci/e2e.yml` rather than `.github/workflows` because this branch's token has no `workflow` scope |
 
 ## 9. Audit reconciliation (frontend-audit/ in surgery-website)
 
