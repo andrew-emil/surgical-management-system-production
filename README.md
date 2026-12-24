@@ -34,6 +34,13 @@ docker compose up -d --build
 - API directly: http://localhost:8081 (Swagger at `/swagger` in Development)
 - Postgres: localhost:5432
 
+The API applies the EF migrations itself when `DATABASE_MIGRATE_ON_START` is true, which the compose
+file sets, so a fresh stack comes up with its schema instead of an empty database. Set it to false in a
+deployment that runs `dotnet ef database update` as its own step.
+
+If the API container restarts in a loop, read its log first: the most common cause is an empty
+`JWT_KEY` or `ENCRYPTION_KEY` in `.env`, and the API says so by name at startup.
+
 `docker compose down -v` removes the stack and the database volume.
 
 ## Working on one half

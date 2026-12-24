@@ -63,8 +63,12 @@ public static class Program
         builder.Services.AddServiceLayer();
 
         var jwt = new JwtSettings(builder.Configuration);
+        // Named so a compose user who skipped the README sees the variable to set rather than a
+        // restart loop with no explanation in it.
         if (Encoding.UTF8.GetBytes(jwt.Key).Length < 32)
-            throw new InvalidOperationException("Jwt:Key must be at least 32 bytes.");
+            throw new InvalidOperationException(
+                "Jwt:Key is missing or shorter than 32 bytes. Set JWT_KEY in .env (see .env.example); "
+                    + "the compose stack passes it to the API as Jwt__Key.");
 
         builder
             .Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -208,6 +212,16 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHand
         // Resolved eagerly so a bad Dashboard:TimeZoneId stops startup instead of surfacing
         // on the first dashboard request.
         _ = app.Services.GetRequiredService<DashboardSettings>();
+
+        // A compose stack comes up against an empty database: without this the API starts, the
+        // seeder finds no tables, and the first request fails. Off unless Database:MigrateOnStart is
+        // set, because a deployment that applies migrations itself should not have one run under it.
+        if (builder.Configuration.GetValue<bool>("Database:MigrateOnStart"))
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.MigrateAsync();
+        }
 
         await IdentitySeeder.SeedAsync(app.Services);
 

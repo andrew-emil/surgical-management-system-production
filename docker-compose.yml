@@ -34,6 +34,8 @@ services:
       Jwt__AccessTokenExpirationMinutes: ${JWT_ACCESS_TOKEN_MINUTES:-15}
       Jwt__RefreshTokenExpirationDays: ${JWT_REFRESH_TOKEN_DAYS:-7}
       Encryption__Key: ${ENCRYPTION_KEY}
+      # The stack starts against an empty database; this applies the EF migrations at startup.
+      Database__MigrateOnStart: ${DATABASE_MIGRATE_ON_START:-true}
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD}
       AuthCookie__Secure: ${AUTH_COOKIE_SECURE:-false}
