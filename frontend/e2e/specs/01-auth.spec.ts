@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN_EMAIL, ADMIN_PASSWORD, signInThroughUi } from "../support/api";
+import { ADMIN_EMAIL, signInThroughUi } from "../support/api";
 
 test("1. sign in: password, one-time code, dashboard, and no token readable by script", async ({
 	page,

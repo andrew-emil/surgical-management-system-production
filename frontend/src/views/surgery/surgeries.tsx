@@ -5,6 +5,7 @@ import { Alert, AlertTitle } from "@mui/material";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import Checkbox from "@mui/material/Checkbox";
+import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 import { alpha, useTheme } from "@mui/material/styles";
@@ -467,7 +468,17 @@ export default function Surgeries() {
 			</Box>
 
 			{error && (
-				<Alert severity="error" sx={{ marginBottom: `${spacingScale.lg}px` }}>
+				<Alert
+					severity="error"
+					sx={{ marginBottom: `${spacingScale.lg}px` }}
+					action={
+						<Button
+							color="inherit"
+							size="small"
+							onClick={() => void surgeriesQuery.refetch()}>
+							Retry
+						</Button>
+					}>
 					<AlertTitle>Error</AlertTitle>
 					{error}
 				</Alert>
@@ -501,7 +512,7 @@ export default function Surgeries() {
 								[0, 1, 2].map((key) => (
 									<Skeleton key={`card-loading-${key}`} variant="rounded" height={190} />
 								))}
-							{!loading && rows.length === 0 && (
+							{!loading && !error && rows.length === 0 && (
 								<Box sx={{ py: 6, textAlign: "center" }}>
 									<Typography sx={{ ...typeScale.subtitle, color: tokens.textPrimary }}>
 										No cases yet
@@ -555,7 +566,7 @@ export default function Surgeries() {
 											</TableCell>
 										</TableRow>
 									))}
-								{!loading && rows.length === 0 && (
+								{!loading && !error && rows.length === 0 && (
 									<TableRow>
 										<TableCell colSpan={9} sx={{ py: 8, textAlign: "center" }}>
 											<Typography
