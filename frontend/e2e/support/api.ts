@@ -69,6 +69,22 @@ export async function referenceIds(
 		departmentId = body.id ?? body.departmentId;
 	}
 
+	// A fresh stack seeds roles, affiliations and departments but no procedure types, and the
+	// create-surgery form requires one, so the suite makes its own before it drives that form.
+	const procedures = await (await request.get("/api/procedure-types", { headers: auth })).json();
+	const procedureList = Array.isArray(procedures) ? procedures : (procedures?.items ?? []);
+	if (!procedureList.length) {
+		const created = await request.post("/api/procedure-types", {
+			headers: auth,
+			data: {
+				name: `E2E procedure ${Date.now()}`,
+				supervisionCategory: "Supervised",
+				standardCptCode: "47562",
+			},
+		});
+		expect([200, 201], `create procedure type -> ${created.status()}`).toContain(created.status());
+	}
+
 	const roles = await (await request.get("/api/roles", { headers: auth })).json();
 	const list = Array.isArray(roles) ? roles : (roles?.items ?? []);
 	const nonAdmin = list.find((r: { name: string }) => r.name !== "Admin") ?? list[0];
