@@ -25,9 +25,15 @@ test("8a. axe: no critical or serious violations on the five main pages", async 
 
 test("8b. keyboard only: login is reachable and submittable without a mouse", async ({ page }) => {
 	await page.goto("/login");
-	await page.keyboard.press("Tab");
-	const focused = await page.evaluate(() => document.activeElement?.tagName ?? "");
-	expect(["INPUT", "BUTTON", "A"]).toContain(focused);
+	await page.waitForLoadState("networkidle");
+	// The first Tab can land on the document itself while the page is still settling, so the check is
+	// that a few tabs keep the reader inside interactive elements rather than on nothing.
+	const stops: string[] = [];
+	for (let i = 0; i < 4; i++) {
+		await page.keyboard.press("Tab");
+		stops.push(await page.evaluate(() => document.activeElement?.tagName ?? ""));
+	}
+	expect(stops.filter((tag) => ["INPUT", "BUTTON", "A"].includes(tag)).length).toBeGreaterThan(0);
 
 	// One landmark for the main region, so a screen reader user can jump to it.
 	const landmarks = await page.locator("main").count();

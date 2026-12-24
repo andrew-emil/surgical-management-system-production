@@ -129,11 +129,21 @@ export async function approve(
 
 /** Drives the real sign-in form, including the OTP screen, and leaves the browser signed in. */
 export async function signInThroughUi(page: Page, email = ADMIN_EMAIL, password = ADMIN_PASSWORD) {
-	await page.goto("/login");
-	await page.fill('input[type="email"]', email);
-	await page.fill('input[type="password"]', password);
-	await page.click('button[type="submit"]');
-	await page.waitForURL("**/otp");
+	// The auth endpoints allow 60 requests a minute per address, and a suite that signs in a dozen
+	// times can reach that. A 429 is not a product failure here, so the sign-in waits it out.
+	for (let attempt = 0; attempt < 12; attempt++) {
+		await page.goto("/login");
+		await page.fill('input[type="email"]', email);
+		await page.fill('input[type="password"]', password);
+		await page.click('button[type="submit"]');
+		try {
+			await page.waitForURL("**/otp", { timeout: 10_000 });
+			break;
+		} catch (error) {
+			if (attempt === 11) throw error;
+			await page.waitForTimeout(6_000);
+		}
+	}
 	const code = await page.evaluate(async (address) => {
 		const res = await fetch(`/api/dev/otp?email=${encodeURIComponent(address)}`);
 		return (await res.json()).code as string;
