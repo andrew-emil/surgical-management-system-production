@@ -1,5 +1,6 @@
 import { Alert, Typography } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useReducedMotion } from "motion/react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 
@@ -29,13 +30,29 @@ export default function Otp() {
 	// address never appears in the URL.
 	const email = (location.state as OtpLocationState | null)?.email ?? null;
 
+	const prefersReduced = useReducedMotion();
+	// The user the code belongs to, held until the success state has been seen. Signing in is what
+	// takes the guest layout away, so the session is established at the end of the animation rather
+	// than the start - otherwise the redirect fires before the check mark is visible.
+	const [verifiedUser, setVerifiedUser] = useState<Awaited<ReturnType<typeof verifyOtp>> | null>(null);
+	const verified = verifiedUser !== null;
+
 	const verify = useMutation({
 		mutationFn: (input: VerifyInput) => verifyOtp(input),
-		onSuccess: (user) => {
-			signIn(user);
-			navigate("/", { replace: true });
-		},
+		onSuccess: (user) => setVerifiedUser(user),
 	});
+
+	useEffect(() => {
+		if (!verifiedUser) return;
+		const timer = setTimeout(
+			() => {
+				signIn(verifiedUser);
+				navigate("/home", { replace: true });
+			},
+			prefersReduced ? 250 : 900
+		);
+		return () => clearTimeout(timer);
+	}, [verifiedUser, prefersReduced, navigate, signIn]);
 
 	if (!email) {
 		return <Navigate to="/login" replace />;
@@ -79,8 +96,8 @@ export default function Otp() {
 						value={otp}
 						onChange={setOtp}
 						autoFocus
-						disabled={verify.isPending}
-						status={verify.isError ? "error" : verify.isSuccess ? "success" : "idle"}
+						disabled={verify.isPending || verified}
+						status={verify.isError ? "error" : verified ? "success" : "idle"}
 						errorMessage={
 							verify.isError
 								? getApiMessage(verify.error, "That code could not be checked.")
@@ -98,7 +115,7 @@ export default function Otp() {
 						className="btn btn-black btn-block"
 						sx={{ width: "100%", marginTop: "1rem", marginBottom: "1rem" }}
 						loading={verify.isPending}
-						disabled={otp.length < 6}>
+						disabled={otp.length < 6 || verified}>
 						Submit
 					</FormButton>
 				</form>

@@ -85,6 +85,9 @@ const router = createBrowserRouter([
 				element: <Home />,
 				index: true,
 			},
+			// The drawer, the post-sign-in redirect and the breadcrumb all point at /home, which was
+			// never a route, so every one of those clicks landed on "not found".
+			{ path: "/home", element: <Home /> },
 			{
 				path: "/surgeryDetails/:surgeryId",
 				element: <SurgeryDetails />,

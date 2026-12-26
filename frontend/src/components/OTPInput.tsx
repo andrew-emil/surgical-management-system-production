@@ -4,7 +4,7 @@ import ContentPasteIcon from "@mui/icons-material/ContentPaste";
 import CheckCircleOutlineRounded from "@mui/icons-material/CheckCircleOutlineRounded";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
-import { clinicalPalette, radii, type ThemeMode } from "../theme/tokens";
+import { clinicalPalette, radii, spacingScale, type ThemeMode } from "../theme/tokens";
 
 export type OtpStatus = "idle" | "error" | "success";
 
@@ -153,26 +153,10 @@ export default function OTPInput({
 						position: "relative",
 						display: "grid",
 						gridTemplateColumns: `repeat(${length}, 1fr)`,
-						gap: 0,
-						borderRadius: `${radii.md}px`,
-						overflow: "hidden",
-						// One border for the whole group, at 4.76:1 against the light card and 3.65:1
-						// against the dark one, where WCAG asks 3:1 of a component boundary.
-						border: "2px solid",
-						borderColor: stateColour,
-						backgroundColor: tokens.surface,
+						// Separate boxes, not one box divided: each cell carries its own border and the
+						// row carries only the spacing between them.
+						gap: `${spacingScale.sm + 2}px`,
 						opacity: disabled ? 0.65 : 1,
-						transition: "border-color 150ms ease-out, box-shadow 150ms ease-out, opacity 150ms ease-out",
-						"&:focus-within": {
-							// Visibly stronger than the resting boundary in both themes, plus a soft 3px halo.
-							borderColor:
-								status === "error"
-									? tokens.danger
-									: status === "success"
-										? tokens.success
-										: tokens.primary,
-							boxShadow: `0 0 0 3px ${focusRingColor}`,
-						},
 					}}>
 					{Array.from({ length }).map((_, index) => {
 						const digit = value[index];
@@ -187,16 +171,21 @@ export default function OTPInput({
 									alignItems: "center",
 									justifyContent: "center",
 									height: 58,
+									borderRadius: `${radii.md}px`,
+									// The boundary is a non-text element, so it needs 3:1: borderStrong
+									// measures 4.76:1 on the light surface and 3.65:1 on the dark one.
+									border: "2px solid",
+									borderColor: isActive ? tokens.primary : stateColour,
+									boxShadow: isActive ? `0 0 0 3px ${focusRingColor}` : "none",
+									backgroundColor: isActive ? tokens.primaryWash : tokens.surface,
+									transition:
+										"border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 140ms ease-out",
 									fontFamily:
 										'"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
 									fontVariantNumeric: "tabular-nums",
 									fontSize: "1.5rem",
 									fontWeight: 600,
 									color: digit ? tokens.textPrimary : tokens.textSecondary,
-									backgroundColor: isActive ? tokens.primaryWash : "transparent",
-									borderRight: index === length - 1 ? "none" : "1px solid",
-									borderColor: tokens.borderSubtle,
-									transition: "background-color 140ms ease-out",
 								}}>
 								<AnimatePresence mode="popLayout" initial={false}>
 									{digit ? (

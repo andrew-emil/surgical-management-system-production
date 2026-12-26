@@ -43,6 +43,14 @@ services:
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:8080}
       AccountLockout__MaxFailedAttempts: ${LOCKOUT_MAX_ATTEMPTS:-5}
       AccountLockout__LockoutMinutes: ${LOCKOUT_MINUTES:-60}
+      # Outgoing mail. ApiKey is the SMTP password (EmailService authenticates Login + ApiKey), Server
+      # is the host. Left empty here so the values come from .env and never from the repo.
+      SmtpSettings__Server: ${SMTP_SERVER:-}
+      SmtpSettings__Port: ${SMTP_PORT:-587}
+      SmtpSettings__Login: ${SMTP_LOGIN:-}
+      SmtpSettings__ApiKey: ${SMTP_API_KEY:-}
+      SmtpSettings__FromEmail: ${SMTP_FROM_EMAIL:-}
+      SmtpSettings__FromName: ${SMTP_FROM_NAME:-Surgical Logbook}
     ports:
       - "${API_PORT:-8081}:8080"
     depends_on:

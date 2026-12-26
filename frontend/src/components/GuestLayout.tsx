@@ -11,7 +11,8 @@ export default function GuestLayout() {
 	if (status === "loading") return null;
 
 	if (status === "authenticated") {
-		return <Navigate to="/" replace />;
+		// /home, not /, so the drawer's Home item is the one that reads as current after signing in.
+		return <Navigate to="/home" replace />;
 	}
 
 	return (

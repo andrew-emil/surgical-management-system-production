@@ -38,7 +38,9 @@ export const clinicalPalette: Record<ThemeMode, ClinicalPaletteTokens> = {
 		surfaceMuted: "#EDF2F0",
 		textPrimary: "#0D1B19",
 		textSecondary: "#475955",
-		textMuted: "#6B7C78",
+		// 5.22:1 on white and 4.85:1 on the canvas; the previous #6B7C78 measured 4.39:1 on white,
+		// which is under 4.5:1 for the 11px labels the dashboard uses it on.
+		textMuted: "#5F706C",
 		borderSubtle: "#E3EAE7",
 		borderDefault: "#CBD6D2",
 		borderStrong: "#6B7C78",
@@ -327,10 +329,56 @@ export function createAppMuiTheme(mode: ThemeMode): Theme {
 					},
 				},
 			},
+			// Every text field, select and date picker reads as a bordered box rather than an underline.
+			// The app's forms use variant="standard" almost everywhere, so the standard input is the one
+			// that needs the box; the outlined variant gets the same surface so the two agree.
+			MuiInput: {
+				styleOverrides: {
+					root: {
+						backgroundColor: tokens.surface,
+						borderRadius: radii.md,
+						border: `1px solid ${tokens.borderStrong}`,
+						paddingInline: spacingScale.md,
+						paddingBlock: spacingScale.sm,
+						transition: "border-color 150ms ease-out, box-shadow 150ms ease-out",
+						// The standard variant's underline is what the box replaces.
+						"&:before, &:after": { display: "none" },
+						"&:hover:not(.Mui-disabled)": { borderColor: tokens.primary },
+						"&.Mui-focused": {
+							borderColor: tokens.primary,
+							boxShadow: "0 0 0 3px var(--ring-focus)",
+						},
+						"&.Mui-error": { borderColor: tokens.danger },
+						"&.Mui-disabled": { opacity: 0.6 },
+					},
+					input: { padding: "6px 0" },
+				},
+			},
+			// The box needs its label outside it: MUI's standard label sits on the underline, which the
+			// box now covers, so the label goes above the field as static text. That is also how the
+			// labelled boxes on most modern forms read.
+			MuiInputLabel: {
+				styleOverrides: {
+					standard: {
+						position: "static",
+						transform: "none",
+						marginBottom: spacingScale.xs + 2,
+						fontSize: "0.8125rem",
+						fontWeight: 600,
+						letterSpacing: "0.01em",
+						"&.MuiInputLabel-shrink": {
+							transform: "none",
+						},
+						"&.Mui-focused": { color: tokens.primary },
+						"&.Mui-error": { color: tokens.danger },
+					},
+				},
+			},
 			MuiOutlinedInput: {
 				styleOverrides: {
 					root: {
 						borderRadius: radii.md,
+						backgroundColor: tokens.surface,
 						// A form control's boundary is a non-text element, so it needs 3:1 against the
 						// surface behind it. borderDefault measures 1.48:1 in light and 1.60:1 in dark;
 						// borderStrong measures 4.76:1 and 3.65:1.
