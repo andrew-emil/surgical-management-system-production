@@ -12,13 +12,13 @@ import Loading from "../Loading";
 import { useStateContext } from "../context/contextprovider";
 
 const ADMIN_NAV: NavItem[] = [
-	{ label: "Dashboard", to: "/admin/dashboard", icon: <DashboardIcon /> },
-	{ label: "Pending users", to: "/admin/pending-users", icon: <PeopleIcon /> },
-	{ label: "Affiliations", to: "/admin/affiliations", icon: <LocalHospitalIcon /> },
-	{ label: "Users", to: "/admin/users", icon: <PersonIcon /> },
-	{ label: "Roles", to: "/admin/roles", icon: <AssignmentIndIcon /> },
-	{ label: "Audit trail", to: "/admin/audit", icon: <HistoryIcon /> },
-	{ label: "Reports", to: "/admin/report", icon: <AssessmentIcon /> },
+	{ label: "Dashboard", to: "/admin/dashboard", icon: <DashboardIcon fontSize="small" />, section: "Overview" },
+	{ label: "Pending users", to: "/admin/pending-users", icon: <PeopleIcon fontSize="small" />, section: "Organization" },
+	{ label: "Affiliations", to: "/admin/affiliations", icon: <LocalHospitalIcon fontSize="small" />, section: "Organization" },
+	{ label: "Users", to: "/admin/users", icon: <PersonIcon fontSize="small" />, section: "Organization" },
+	{ label: "Roles", to: "/admin/roles", icon: <AssignmentIndIcon fontSize="small" />, section: "Organization" },
+	{ label: "Audit trail", to: "/admin/audit", icon: <HistoryIcon fontSize="small" />, section: "Compliance" },
+	{ label: "Reports", to: "/admin/report", icon: <AssessmentIcon fontSize="small" />, section: "Compliance" },
 ];
 
 export default function AdminLayout() {

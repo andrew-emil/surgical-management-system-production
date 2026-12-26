@@ -31,12 +31,17 @@ import {
 	typeScale,
 	type ThemeMode,
 } from "../theme/tokens";
+import { motion, useReducedMotion } from "motion/react";
+import NotificationsNoneRounded from "@mui/icons-material/NotificationsNoneRounded";
+import Tooltip from "@mui/material/Tooltip";
+import Chip from "@mui/material/Chip";
 
 /** The user shape this header reads. Replaced by the typed /api/auth/me user in phase 3. */
 interface DrawerUser {
 	id?: string;
 	name?: string;
 	email?: string;
+	avatarUrl?: string | null;
 	picture?: { data: ArrayBuffer };
 	role?: { name?: string };
 	permissions?: string[];
@@ -142,30 +147,40 @@ const Drawer = styled(MuiDrawer, {
 	],
 }));
 
-// The bar is a surface now, not a primary block, so the search field is a muted well on it.
-const Search = styled("div")(({ theme }) => ({
-	position: "relative",
-	borderRadius: 999,
-	backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
-	color: clinicalPalette[theme.palette.mode as ThemeMode].textSecondary,
-	transition: "background-color 180ms ease, box-shadow 180ms ease",
-	"&:hover": {
-		backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
-		boxShadow: `inset 0 0 0 1px ${clinicalPalette[theme.palette.mode as ThemeMode].borderDefault}`,
-	},
-	marginRight: theme.spacing(1),
-	marginLeft: 0,
-	// At xs the search shares the bar with the menu button and the actions, so it may shrink;
-	// without this it pushed the brand lockup under the field.
-	flex: "1 1 auto",
-	minWidth: 0,
-	width: "auto",
-	[theme.breakpoints.up("sm")]: {
-		marginLeft: theme.spacing(3),
-		marginRight: theme.spacing(2),
-		flex: "0 1 480px",
-	},
-}));
+// The bar is a frosted glass surface, so the search field is a refined muted well with a crisp teal focus ring.
+const Search = styled("div")(({ theme }) => {
+	const tokens = clinicalPalette[theme.palette.mode as ThemeMode];
+	return {
+		position: "relative",
+		display: "flex",
+		alignItems: "center",
+		borderRadius: 999,
+		backgroundColor: tokens.surfaceMuted,
+		color: tokens.textSecondary,
+		border: `1px solid transparent`,
+		transition: "background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease",
+		"&:hover": {
+			borderColor: tokens.borderDefault,
+		},
+		"&:focus-within": {
+			backgroundColor: tokens.surface,
+			borderColor: tokens.primary,
+			boxShadow: "0 0 0 3px var(--ring-focus)",
+		},
+		marginRight: theme.spacing(1),
+		marginLeft: 0,
+		// At xs the search shares the bar with the menu button and the actions, so it may shrink;
+		// without this it pushed the brand lockup under the field.
+		flex: "1 1 auto",
+		minWidth: 0,
+		width: "auto",
+		[theme.breakpoints.up("sm")]: {
+			marginLeft: theme.spacing(2.5),
+			marginRight: theme.spacing(2),
+			flex: "0 1 460px",
+		},
+	};
+});
 
 const SearchIconWrapper = styled("div")(({ theme }) => ({
 	padding: theme.spacing(0, 2),
@@ -196,10 +211,11 @@ const StyledInputBase = styled(AutocompleteField)(({ theme }) => ({
 	marginLeft: theme.spacing(4),
 
 	"& .MuiInputBase-root": {
-		width: "90%",
+		width: "100%",
 		backgroundColor: "transparent",
 		border: "none",
 		boxShadow: "none",
+		paddingRight: theme.spacing(1.5),
 	},
 
 	"& .MuiOutlinedInput-notchedOutline": {
@@ -208,11 +224,11 @@ const StyledInputBase = styled(AutocompleteField)(({ theme }) => ({
 
 	"& .MuiInputBase-input": {
 		width: "100%",
-		padding: theme.spacing(1.2, 2),
-		fontSize: "1rem",
+		padding: theme.spacing(1.05, 1.5),
+		fontSize: "0.9375rem",
 		[theme.breakpoints.down("sm")]: {
-			fontSize: "0.9rem",
-			padding: theme.spacing(1),
+			fontSize: "0.875rem",
+			padding: theme.spacing(0.9, 1),
 		},
 	},
 }));
@@ -273,67 +289,104 @@ function NavItem({
 	const { pathname } = useLocation();
 	const theme = useTheme();
 	const tokens = clinicalPalette[theme.palette.mode as ThemeMode];
+	const prefersReduced = useReducedMotion();
 	const selected = to === "/home" ? pathname === to : pathname.startsWith(to);
+
+	const indicatorTransition = prefersReduced
+		? { duration: 0 }
+		: { type: "spring" as const, stiffness: 500, damping: 35, mass: 1 };
 
 	return (
 		<ListItem disablePadding sx={{ display: "block" }}>
-			<ListItemButton
-				component={RouterLink}
-				to={to}
-				onClick={onNavigate}
-				aria-current={selected ? "page" : undefined}
-				sx={{
-					minHeight: 44,
-					px: open ? `${spacingScale.md}px` : 0,
-					justifyContent: open ? "initial" : "center",
-					position: "relative",
-					"&.Mui-selected, &[aria-current='page']": {
-						backgroundColor: tokens.primaryWash,
-						color: tokens.primary,
-						fontWeight: 600,
-						"& .MuiListItemIcon-root": { color: tokens.primary },
-						// A quiet marker on the rail edge, so the current section reads even at a
-						// glance with the labels hidden.
-						"&::before": open
-							? {
-									content: '""',
-									position: "absolute",
-									left: 0,
-									top: 10,
-									bottom: 10,
-									width: 3,
-									borderRadius: `${radii.pill}px`,
-									backgroundColor: tokens.primary,
-								}
-							: {},
-					},
-				}}>
-				<ListItemIcon
+			<Tooltip title={open ? "" : label} placement="right" arrow disableHoverListener={open}>
+				<ListItemButton
+					component={RouterLink}
+					to={to}
+					onClick={onNavigate}
+					aria-current={selected ? "page" : undefined}
 					sx={{
-						minWidth: open ? 40 : 0,
-						justifyContent: "center",
-						mr: open ? 0 : "auto",
-						color: "inherit",
+						minHeight: 42,
+						px: open ? `${spacingScale.md}px` : 0,
+						justifyContent: open ? "initial" : "center",
+						position: "relative",
+						borderRadius: `${radii.md}px`,
+						transition: "background-color 150ms ease, color 150ms ease",
+						color: selected ? tokens.primary : tokens.textSecondary,
+						"&:hover": {
+							backgroundColor: selected ? tokens.primaryWash : tokens.surfaceMuted,
+							color: selected ? tokens.primary : tokens.textPrimary,
+						},
+						"&.Mui-selected, &[aria-current='page']": {
+							backgroundColor: tokens.primaryWash,
+							color: tokens.primary,
+							fontWeight: 600,
+							"& .MuiListItemIcon-root": { color: tokens.primary },
+						},
 					}}>
-					{icon}
-				</ListItemIcon>
-				<ListItemText
-					primary={label}
-					primaryTypographyProps={{
-						noWrap: true,
-						sx: { ...typeScale.body, color: "inherit" },
-					}}
-					sx={{ opacity: open ? 1 : 0, minWidth: 0 }}
-				/>
-			</ListItemButton>
+					{selected && (
+						<motion.span
+							layoutId="drawer-active-indicator"
+							transition={indicatorTransition}
+							aria-hidden="true"
+							style={{
+								position: "absolute",
+								left: 0,
+								top: 9,
+								bottom: 9,
+								width: 3,
+								borderRadius: radii.pill,
+								backgroundColor: tokens.primary,
+							}}
+						/>
+					)}
+					<ListItemIcon
+						sx={{
+							minWidth: open ? 38 : 0,
+							justifyContent: "center",
+							mr: open ? 0 : "auto",
+							color: "inherit",
+						}}>
+						{icon}
+					</ListItemIcon>
+					<ListItemText
+						primary={label}
+						primaryTypographyProps={{
+							noWrap: true,
+							sx: {
+								fontSize: "0.9375rem",
+								fontWeight: selected ? 600 : 500,
+								color: "inherit",
+							},
+						}}
+						sx={{ opacity: open ? 1 : 0, minWidth: 0, transition: "opacity 140ms ease" }}
+					/>
+				</ListItemButton>
+			</Tooltip>
 		</ListItem>
 	);
 }
 
 export default function MiniDrawer() {
 	const theme = useTheme();
+	const tokens = clinicalPalette[theme.palette.mode as ThemeMode];
 	const navigate = useNavigate();
 	const [open, setOpen] = React.useState(false);
+	const [isSearchFocused, setIsSearchFocused] = React.useState(false);
+	const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+
+	// Global ⌘K / Ctrl+K shortcut to jump straight to surgery search; Escape blurs it.
+	React.useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+				event.preventDefault();
+				searchInputRef.current?.focus();
+			} else if (event.key === "Escape" && document.activeElement === searchInputRef.current) {
+				searchInputRef.current?.blur();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
 
 	// The drawer is fixed and the page is a sibling, so the page reads the rail width from a CSS
 	// variable rather than the two pieces having to share state. Opening the rail pushes the page
@@ -403,12 +456,20 @@ export default function MiniDrawer() {
 	const [notificationAnchorEl, setNotificationAnchorEl] =
 		React.useState<HTMLElement | null>(null);
 
+	const resolvedAvatar =
+		userData?.avatarUrl ??
+		(userData?.picture ? convertImage(userData.picture.data) : user?.avatarUrl ?? undefined);
+
+	const displayName = userData?.name ?? user?.name ?? "Signed in";
+	const displayEmail = userData?.email ?? user?.email ?? null;
+	const displayRole = userData?.role?.name ?? user?.role?.name ?? "Member";
+
 	const menuId = "primary-search-account-menu";
 	const renderMenu = (
 		<Menu
 			anchorEl={anchorEl}
 			anchorOrigin={{
-				vertical: "top",
+				vertical: "bottom",
 				horizontal: "right",
 			}}
 			id={menuId}
@@ -418,9 +479,82 @@ export default function MiniDrawer() {
 				horizontal: "right",
 			}}
 			open={isMenuOpen}
-			onClose={handleMenuClose}>
-			<MenuItem onClick={handleMyAccont}>My account</MenuItem>
-			<MenuItem onClick={handlelogout}>Log Out</MenuItem>
+			onClose={handleMenuClose}
+			slotProps={{
+				paper: {
+					sx: {
+						mt: 1,
+						minWidth: 230,
+						borderRadius: `${radii.lg}px`,
+						border: `1px solid ${tokens.borderSubtle}`,
+						backgroundColor: tokens.surfaceElevated,
+						boxShadow: "var(--shadow-elevated)",
+						overflow: "hidden",
+					},
+				},
+				list: { sx: { py: 0 } },
+			}}>
+			<Box
+				sx={{
+					px: 2,
+					py: 1.5,
+					display: "flex",
+					alignItems: "center",
+					gap: 1.25,
+					borderBottom: `1px solid ${tokens.borderSubtle}`,
+					backgroundColor: tokens.surfaceMuted,
+				}}>
+				<Avatar
+					src={resolvedAvatar}
+					sx={{
+						width: 36,
+						height: 36,
+						bgcolor: tokens.primaryWash,
+						color: tokens.primary,
+						fontSize: "0.875rem",
+						fontWeight: 600,
+					}}>
+					{displayName[0]?.toUpperCase() ?? <Person fontSize="small" />}
+				</Avatar>
+				<Box sx={{ minWidth: 0, flex: 1 }}>
+					<Typography noWrap sx={{ fontSize: "0.875rem", fontWeight: 600, color: tokens.textPrimary }}>
+						{displayName}
+					</Typography>
+					{displayEmail && (
+						<Typography noWrap sx={{ fontSize: "0.75rem", color: tokens.textSecondary }}>
+							{displayEmail}
+						</Typography>
+					)}
+					<Chip
+						label={displayRole}
+						size="small"
+						sx={{
+							mt: 0.5,
+							height: 20,
+							fontSize: "0.6875rem",
+							fontWeight: 600,
+							backgroundColor: tokens.primaryWash,
+							color: tokens.primary,
+							"& .MuiChip-label": { px: 0.75 },
+						}}
+					/>
+				</Box>
+			</Box>
+			<Box sx={{ py: 0.5 }}>
+				<MenuItem
+					sx={{ py: 1, px: 2, fontSize: "0.875rem" }}
+					onClick={() => {
+						handleMenuClose();
+						handleMyAccont();
+					}}>
+					My account
+				</MenuItem>
+				<MenuItem
+					sx={{ py: 1, px: 2, fontSize: "0.875rem", color: tokens.danger }}
+					onClick={handlelogout}>
+					Log Out
+				</MenuItem>
+			</Box>
 		</Menu>
 	);
 	const mobileMenuId = "primary-search-account-menu-mobile";
@@ -464,8 +598,8 @@ export default function MiniDrawer() {
 					aria-haspopup="true"
 					onClick={handleProfileMenuOpen}
 					color="inherit">
-					{userData?.picture ? (
-						<Avatar src={convertImage(userData.picture.data)} />
+					{resolvedAvatar ? (
+						<Avatar src={resolvedAvatar} sx={{ width: 28, height: 28 }} />
 					) : (
 						<AccountCircle />
 					)}
@@ -568,7 +702,16 @@ export default function MiniDrawer() {
 	return (
 		<Box sx={{ display: "flex" }}>
 			<CssBaseline />
-			<AppBar position="fixed">
+			<AppBar
+				position="fixed"
+				elevation={0}
+				sx={{
+					backgroundColor: "var(--bg-glass)",
+					backdropFilter: "saturate(180%) blur(14px)",
+					WebkitBackdropFilter: "saturate(180%) blur(14px)",
+					borderBottom: `1px solid ${tokens.borderSubtle}`,
+					color: tokens.textPrimary,
+				}}>
 				<Toolbar>
 					<IconButton
 						color="inherit"
@@ -632,25 +775,55 @@ export default function MiniDrawer() {
 							filterOptions={filterOptions}
 							getOptionLabel={(option: SurgeryOption) => option.name ?? ""}
 							onChange={handleSurgerySelect}
-							renderInput={(params: { InputProps: Record<string, unknown>; inputProps: Record<string, unknown>; [key: string]: unknown }) => (
-								<TextField
-									{...params}
-									placeholder="Search…"
-									InputLabelProps={{ shrink: false }}
-									sx={{
-										"&& .MuiOutlinedInput-notchedOutline": {
-											borderColor: "transparent",
-										},
-									}}
-									slotProps={{
-										input: {
-											...params.InputProps,
-											type: "search",
-										},
-									}}
-								/>
-							)}
+							renderInput={(params: { InputProps: Record<string, unknown>; inputProps: Record<string, unknown>; [key: string]: unknown }) => {
+								const incomingRef = (params.inputProps as { ref?: React.Ref<HTMLInputElement> }).ref;
+								const setMergedRef = (node: HTMLInputElement | null) => {
+									searchInputRef.current = node;
+									if (typeof incomingRef === "function") {
+										incomingRef(node);
+									} else if (incomingRef && typeof incomingRef === "object") {
+										(incomingRef as React.MutableRefObject<HTMLInputElement | null>).current = node;
+									}
+								};
+								return (
+									<TextField
+										{...params}
+										placeholder="Search surgeries…"
+										InputLabelProps={{ shrink: false }}
+										onFocus={() => setIsSearchFocused(true)}
+										onBlur={() => setIsSearchFocused(false)}
+										sx={{
+											"&& .MuiOutlinedInput-notchedOutline": {
+												borderColor: "transparent",
+											},
+										}}
+										slotProps={{
+											input: {
+												...params.InputProps,
+												type: "search",
+											},
+											htmlInput: {
+												...params.inputProps,
+												ref: setMergedRef,
+											},
+										}}
+									/>
+								);
+							}}
 						/>
+						<Box
+							aria-hidden="true"
+							sx={{
+								display: { xs: "none", sm: "inline-flex" },
+								alignItems: "center",
+								pr: 1.5,
+								flexShrink: 0,
+								opacity: isSearchFocused ? 0 : 1,
+								transition: "opacity 140ms ease",
+								pointerEvents: "none",
+							}}>
+							<span className="kbd-chip">⌘K</span>
+						</Box>
 					</Search>
 					<Box sx={{ flexGrow: 1 }} />
 					<Divider
@@ -669,83 +842,180 @@ export default function MiniDrawer() {
 							</Badge>
 						</IconButton>
 						<Menu
-							sx={{
-								width: "70rem",
-								maxHeight: "40rem",
-								position: "absolute",
-								boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.1)",
-								borderRadius: "8px",
-								left: 50,
-							}}
 							anchorEl={notificationAnchorEl}
 							open={Boolean(notificationAnchorEl)}
-							onClose={handleCloseNotifications}>
-							{notifications.map((notification) => (
-								<MenuItem
-									key={notification.id}
+							onClose={handleCloseNotifications}
+							anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+							transformOrigin={{ vertical: "top", horizontal: "right" }}
+							slotProps={{
+								paper: {
+									sx: {
+										width: 380,
+										maxWidth: "calc(100vw - 24px)",
+										maxHeight: 460,
+										mt: 1,
+										borderRadius: `${radii.lg}px`,
+										border: `1px solid ${tokens.borderSubtle}`,
+										backgroundColor: tokens.surfaceElevated,
+										boxShadow: "var(--shadow-elevated)",
+										display: "flex",
+										flexDirection: "column",
+										overflow: "hidden",
+									},
+								},
+								list: { sx: { p: 0, display: "flex", flexDirection: "column", maxHeight: 460 } },
+							}}>
+							<Box
+								sx={{
+									px: 2,
+									py: 1.5,
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "space-between",
+									borderBottom: `1px solid ${tokens.borderSubtle}`,
+									flexShrink: 0,
+								}}>
+								<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+									<Typography sx={{ fontSize: "0.9375rem", fontWeight: 600, color: tokens.textPrimary }}>
+										Notifications
+									</Typography>
+									{unreadCount > 0 && (
+										<Chip
+											label={unreadCount}
+											size="small"
+											sx={{
+												height: 20,
+												minWidth: 20,
+												fontSize: "0.6875rem",
+												fontWeight: 600,
+												fontVariantNumeric: "tabular-nums",
+												backgroundColor: tokens.primaryWash,
+												color: tokens.primary,
+												"& .MuiChip-label": { px: 0.75 },
+											}}
+										/>
+									)}
+								</Box>
+								<Link
+									component={RouterLink}
+									to="/notifications"
+									onClick={handleCloseNotifications}
+									underline="hover"
 									sx={{
-										borderBottom: "1px solid", borderColor: "divider",
-										"&:last-child": {
-											borderBottom: "none",
-										},
-										padding: "1rem",
-										alignItems: "flex-start",
-									}}
-									onClick={() =>
-										markAsRead(notification.id, notification.type)
-									}>
-									<Box
+										fontSize: "0.8125rem",
+										fontWeight: 600,
+										color: tokens.primary,
+									}}>
+									View all
+								</Link>
+							</Box>
+
+							<Box sx={{ overflowY: "auto", flex: 1 }}>
+								{notifications.map((notification) => (
+									<MenuItem
+										key={notification.id}
 										sx={{
-											width: "100%",
-											display: "flex",
-											gap: "0.75rem",
+											borderBottom: `1px solid ${tokens.borderSubtle}`,
+											"&:last-child": {
+												borderBottom: "none",
+											},
+											px: 2,
+											py: 1.5,
+											whiteSpace: "normal",
 											alignItems: "flex-start",
+											backgroundColor: notification.read ? "transparent" : tokens.primaryWash,
+											"&:hover": {
+												backgroundColor: tokens.surfaceMuted,
+											},
+										}}
+										onClick={() => {
+											handleCloseNotifications();
+											void markAsRead(notification.id, notification.type);
 										}}>
-										{!notification.read && (
+										<Box
+											sx={{
+												width: "100%",
+												display: "flex",
+												gap: 1.25,
+												alignItems: "flex-start",
+											}}>
 											<Circle
 												sx={{
-													color: "primary.main",
-													fontSize: "10px",
-													mt: "4px",
+													color: notification.read ? "transparent" : tokens.primary,
+													fontSize: 8,
+													mt: "7px",
 													flexShrink: 0,
 												}}
 											/>
-										)}
+											<Box
+												sx={{
+													flexGrow: 1,
+													minWidth: 0,
+													display: "flex",
+													flexDirection: "column",
+													gap: 0.5,
+												}}>
+												<Notification notification={notification} />
+												<Typography
+													variant="caption"
+													sx={{
+														color: tokens.textMuted,
+														alignSelf: "flex-end",
+														fontSize: "0.75rem",
+														fontVariantNumeric: "tabular-nums",
+														whiteSpace: "nowrap",
+													}}>
+													{notification.datetime}
+												</Typography>
+											</Box>
+										</Box>
+									</MenuItem>
+								))}
+								{notifications.length === 0 && (
+									<Box
+										sx={{
+											display: "flex",
+											flexDirection: "column",
+											alignItems: "center",
+											justifyContent: "center",
+											textAlign: "center",
+											px: 3,
+											py: 5,
+											gap: 1,
+										}}>
 										<Box
 											sx={{
-												flexGrow: 1,
-												display: "flex",
-												flexDirection: "column",
-												gap: "0.5rem",
-												width: "calc(100% - 20px)",
+												width: 44,
+												height: 44,
+												borderRadius: "50%",
+												display: "grid",
+												placeItems: "center",
+												backgroundColor: tokens.surfaceMuted,
+												color: tokens.textMuted,
+												mb: 0.5,
 											}}>
-											<Notification notification={notification} />
-											<Typography
-												variant="body2"
-												sx={{
-													color: "text.secondary",
-													alignSelf: "flex-end",
-													fontSize: "0.75rem",
-													whiteSpace: "nowrap",
-												}}>
-												{notification.datetime}
-											</Typography>
+											<NotificationsNoneRounded sx={{ fontSize: 22 }} />
 										</Box>
+										<Typography
+											sx={{
+												fontSize: "0.875rem",
+												fontWeight: 600,
+												color: tokens.textPrimary,
+											}}>
+											You&apos;re all caught up
+										</Typography>
+										<Typography
+											variant="caption"
+											sx={{
+												color: tokens.textSecondary,
+												maxWidth: 240,
+												lineHeight: 1.5,
+											}}>
+											Schedule updates, invites, and role notices will appear here.
+										</Typography>
 									</Box>
-								</MenuItem>
-							))}
-							{notifications.length === 0 && (
-								<MenuItem
-									disabled
-									sx={{
-										display: "flex",
-										justifyContent: "center",
-										color: "text.secondary",
-										py: 3,
-									}}>
-									No new notifications
-								</MenuItem>
-							)}
+								)}
+							</Box>
 						</Menu>
 						<Box sx={{ padding: 1 }}>
 							<DarkModeButton></DarkModeButton>
@@ -758,9 +1028,10 @@ export default function MiniDrawer() {
 							aria-controls={menuId}
 							aria-haspopup="true"
 							onClick={handleProfileMenuOpen}
-							color="inherit">
-							{userData?.picture ? (
-								<Avatar src={convertImage(userData.picture.data)} />
+							color="inherit"
+							sx={{ p: 0.75 }}>
+							{resolvedAvatar ? (
+								<Avatar src={resolvedAvatar} sx={{ width: 32, height: 32 }} />
 							) : (
 								<AccountCircle />
 							)}
@@ -867,11 +1138,13 @@ export default function MiniDrawer() {
 						sx={{
 							width: 32,
 							height: 32,
-							bgcolor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
-							color: clinicalPalette[theme.palette.mode as ThemeMode].textSecondary,
+							bgcolor: tokens.primaryWash,
+							color: tokens.primary,
+							fontSize: "0.8125rem",
+							fontWeight: 600,
 						}}
-						src={user?.avatarUrl ?? undefined}>
-						{user?.name?.[0] ?? <Person />}
+						src={resolvedAvatar}>
+						{displayName[0]?.toUpperCase() ?? <Person />}
 					</Avatar>
 					{open && (
 						<Box sx={{ minWidth: 0, flex: 1 }}>
@@ -880,17 +1153,17 @@ export default function MiniDrawer() {
 								sx={{
 									...typeScale.caption,
 									fontWeight: 600,
-									color: clinicalPalette[theme.palette.mode as ThemeMode].textPrimary,
+									color: tokens.textPrimary,
 								}}>
-								{user?.name ?? "Signed in"}
+								{displayName}
 							</Typography>
 							<Typography
 								noWrap
 								sx={{
 									...typeScale.caption,
-									color: clinicalPalette[theme.palette.mode as ThemeMode].textMuted,
+									color: tokens.textMuted,
 								}}>
-								{user?.role?.name ?? "Member"}
+								{displayRole}
 							</Typography>
 						</Box>
 					)}
