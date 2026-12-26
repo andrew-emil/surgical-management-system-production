@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using SurgeryManagementSystem.Core;
+using SurgeryManagementSystem.Core.Audit;
 using SurgeryManagementSystem.Core.Entities;
 using SurgeryManagementSystem.Core.Enums;
 using SurgeryManagementSystem.Core.Events;
@@ -20,7 +21,9 @@ public class AuthService(
     ITokenService tokenService,
     IPermissionProvider permissionProvider,
     IEventPublisher eventPublisher,
-    AccountLockoutSettings accountLockout
+    AccountLockoutSettings accountLockout,
+    IDevOtpSink devOtpSink,
+    IAuditWriter auditWriter
 ) : IAuthService
 {
     private const string InvalidCredentials = "Invalid credentials";
@@ -87,6 +90,17 @@ public class AuthService(
         if (user is null || user.IsDeleted || user.AccountStatus != AccountStatus.Active)
         {
             passwordService.Verify(password, DummyPasswordHash);
+            // Committed before the throw: there is no later commit for a refused request to join.
+            await auditWriter.WriteNowAsync(
+                new AuditEntry(
+                    AuditAction.LoginFailed,
+                    nameof(User),
+                    user?.Id.ToString(),
+                    NewValues: new { Email = normalizedEmail, Reason = "Unknown, deleted or inactive account" },
+                    ActorUserId: user?.Id,
+                    ActorEmail: normalizedEmail
+                )
+            );
             throw new UnauthorizedException(InvalidCredentials);
         }
 
@@ -96,6 +110,16 @@ public class AuthService(
             // caller the account is locked would confirm that the account exists. The lockout
             // itself is what protects the account, not the response.
             passwordService.Verify(password, DummyPasswordHash);
+            await auditWriter.WriteNowAsync(
+                new AuditEntry(
+                    AuditAction.LoginFailed,
+                    nameof(User),
+                    user.Id.ToString(),
+                    NewValues: new { Email = user.Email, Reason = "Account locked out" },
+                    ActorUserId: user.Id,
+                    ActorEmail: user.Email
+                )
+            );
             throw new UnauthorizedException(InvalidCredentials);
         }
 
@@ -103,6 +127,16 @@ public class AuthService(
         {
             RegisterFailedAttempt(user, utcNow);
             _userRepo.Update(user);
+            await auditWriter.WriteNowAsync(
+                new AuditEntry(
+                    AuditAction.LoginFailed,
+                    nameof(User),
+                    user.Id.ToString(),
+                    NewValues: new { Email = user.Email, Reason = "Wrong password" },
+                    ActorUserId: user.Id,
+                    ActorEmail: user.Email
+                )
+            );
             await unitOfWork.CompleteAsync();
             throw new UnauthorizedException(InvalidCredentials);
         }
@@ -111,7 +145,18 @@ public class AuthService(
         user.FailedLoginAttempts = 0;
         user.LockoutEndAt = null;
         _userRepo.Update(user);
-        string otp = await GenerateOtpForUser(user.Id);
+        string otp = await GenerateOtpForUser(user);
+
+        await auditWriter.WriteNowAsync(
+            new AuditEntry(
+                AuditAction.Login,
+                nameof(User),
+                user.Id.ToString(),
+                NewValues: new { user.Email },
+                ActorUserId: user.Id,
+                ActorEmail: user.Email
+            )
+        );
 
         await eventPublisher.PublishAsync(
             new UserLoggedInEvent(user.Id, user.Email, user.FirstName, otp, OtpExpirationMinutes)
@@ -292,7 +337,18 @@ public class AuthService(
         };
 
         await _userRepo.AddAsync(newUser);
-        await GenerateOtpForUser(newUser.Id);
+        await auditWriter.WriteAsync(
+            new AuditEntry(
+                AuditAction.Signup,
+                nameof(User),
+                newUser.Id.ToString(),
+                NewValues: new { newUser.Email, Role = role.Name, Department = department.Name },
+                ActorUserId: newUser.Id,
+                ActorEmail: newUser.Email,
+                ActorRole: role.Name
+            )
+        );
+        await GenerateOtpForUser(newUser);
 
         await eventPublisher.PublishAsync(
             new RoleNotificationRequestedEvent(
@@ -497,14 +553,61 @@ public class AuthService(
         user.LockoutEndAt = utcNow.AddMinutes(accountLockout.LockoutMinutes);
     }
 
-    private async Task<string> GenerateOtpForUser(Guid userId)
+    public async Task<MeResponseDto> GetMeAsync(Guid userId, CancellationToken ct = default)
+    {
+        // The fields this response carries and nothing else: the user row is not needed, and it
+        // carries the password hash. The sign-in path still reads the whole user, as it must.
+        var user = await unitOfWork
+            .Repository<User>()
+            .Query()
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.Id,
+                u.FirstName,
+                u.LastName,
+                u.Email,
+                u.AvatarUrl,
+                u.AccountStatus,
+                u.IsDeleted,
+                u.RoleId,
+                RoleName = u.Role == null ? null : u.Role.Name,
+            })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("User not found");
+
+        if (user.IsDeleted || user.AccountStatus != AccountStatus.Active)
+            throw new UnauthorizedException("User is not active");
+
+        var permissions = await permissionProvider.GetPermissionCodesAsync(user.RoleId, ct);
+
+        return new MeResponseDto(
+            user.Id,
+            user.FirstName,
+            user.LastName,
+            $"{user.FirstName} {user.LastName}".Trim(),
+            user.Email,
+            user.AvatarUrl,
+            user.AccountStatus.ToString(),
+            user.RoleId,
+            user.RoleName,
+            permissions
+        );
+    }
+
+    private async Task<string> GenerateOtpForUser(User user)
     {
         string otp = CryptoHelper.GenerateOtp();
         string hashedToken = CryptoHelper.Sha256(otp);
 
+        // Development only, and a no-op everywhere else: the code itself is never stored, so
+        // without this nobody can read the code that was just emailed. See IDevOtpSink.
+        devOtpSink.Record(user.Email, otp);
+
         UserSecurityToken userSecurityToken = new()
         {
-            UserId = userId,
+            UserId = user.Id,
             Purpose = SecurityTokenPurpose.TwoFactorOtp,
             TokenHash = hashedToken,
             ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(OtpExpirationMinutes),

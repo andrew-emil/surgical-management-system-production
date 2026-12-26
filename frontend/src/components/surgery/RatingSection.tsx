@@ -1,4 +1,3 @@
-/* eslint-disable react/prop-types */
 import React, { useState } from "react";
 import {
 	Avatar,
@@ -17,10 +16,10 @@ import {
 } from "@mui/material";
 import { convertImage } from "./../../utils/convertImage";
 import { getApiMessage } from "../../types/errors";
-import { decodeJWTToken } from "./../../utils/decodeToken";
 import { FormTextField, FormButton } from "../StyledComponents";
 import { Star, Person } from "@mui/icons-material";
 import axiosClient from "../../axiosClient";
+import { useStateContext } from "../../context/contextprovider";
 
 //TODO: add the api requests to the services
 //TODO: add action
@@ -35,7 +34,10 @@ interface RatingReview {
 /** The legacy surgery payload this section was built against. Rewired to the .NET DTOs in phase 3. */
 interface SurgeryRatingsData {
 	metadata?: { id?: string; leadSurgeonId?: string };
-	team?: Array<{ id?: string }>;
+	/** The .NET detail DTO carries the id and lead at the top level. */
+	id?: string;
+	leadSurgeonId?: string;
+	team?: Array<{ id?: string; doctorId?: string }>;
 	ratings?: {
 		average?: number | null;
 		count?: number;
@@ -46,11 +48,9 @@ interface SurgeryRatingsData {
 
 export default function RatingsSection({
 	surgeryData,
-	token,
 	updateRatingsState,
 }: {
 	surgeryData: SurgeryRatingsData;
-	token: string | null;
 	updateRatingsState: (ratings: RatingReview[]) => void;
 }) {
 	const [newRatingStars, setNewRatingStars] = useState(0);
@@ -61,35 +61,48 @@ export default function RatingsSection({
 	const [editingRatingStars, setEditingRatingStars] = useState(0);
 	const [editingRatingComment, setEditingRatingComment] = useState("");
 
-	async function isAuthorizedToRate() {
-		if (!token) return false;
-		const { id } = await decodeJWTToken(token);
+	// The id comes from /api/auth/me, not from decoding the access token in the browser. The old
+	// version returned a promise, so `!isAuthorizedToRate` was always false and everyone could rate.
+	const { user } = useStateContext();
+	const currentUserId = user?.id ?? null;
+	const leadSurgeonId = surgeryData.leadSurgeonId ?? surgeryData.metadata?.leadSurgeonId;
+	const isAuthorizedToRate =
+		!!currentUserId &&
+		((surgeryData.team?.some(
+			(member) => (member.doctorId ?? member.id) === currentUserId
+		) ?? false) ||
+			currentUserId === leadSurgeonId);
 
-		return (
-			surgeryData.team?.some((member) => member.id === id) ||
-			id === surgeryData.metadata?.leadSurgeonId
+	const surgeryId = surgeryData.id ?? surgeryData.metadata?.id;
+
+	/** GET /api/surgeries/{id}/ratings, mapped to the shape this section draws. */
+	const refreshRatings = async () => {
+		if (!surgeryId) return;
+		const { data } = await axiosClient.get<
+			Array<{ id: string; stars: number; comment?: string; reviewerId: string; reviewerName: string }>
+		>(`/surgeries/${surgeryId}/ratings`);
+		updateRatingsState(
+			(data ?? []).map((rating) => ({
+				id: rating.id,
+				stars: rating.stars,
+				comment: rating.comment,
+				user: { id: rating.reviewerId, name: rating.reviewerName },
+			}))
 		);
-	}
+	};
 
 	const handleRatingSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		setIsSubmitting(true);
 		setFormError(null);
 		try {
-			const payload = {
-				surgeryId: surgeryData.metadata?.id,
-				stars: newRatingStars,
-				comment: newRatingComment.trim(),
-			};
-			const { data: responseData } = await axiosClient.post(
-				"/rating",
-				payload,
-				{
-					withCredentials: true,
-				}
+			if (!surgeryId) throw new Error("No surgery selected.");
+			await axiosClient.post(
+				`/surgeries/${surgeryId}/ratings`,
+				{ stars: newRatingStars, comment: newRatingComment.trim() || undefined },
+				{ withCredentials: true }
 			);
-			const newRating = responseData.data;
-			updateRatingsState([...(surgeryData.ratings?.breakdown ?? []), newRating as RatingReview]);
+			await refreshRatings();
 			setNewRatingStars(0);
 			setNewRatingComment("");
 		} catch (error) {
@@ -112,19 +125,13 @@ export default function RatingsSection({
 	const handleUpdateRating = async (e: React.FormEvent, ratingId: string) => {
 		e.preventDefault();
 		try {
-			const { data: responseData } = await axiosClient.patch(
-				`/rating/${ratingId}`,
-				{
-					stars: editingRatingStars,
-					comment: editingRatingComment,
-				},
+			if (!surgeryId) throw new Error("No surgery selected.");
+			await axiosClient.patch(
+				`/surgeries/${surgeryId}/ratings/${ratingId}`,
+				{ stars: editingRatingStars, comment: editingRatingComment },
 				{ withCredentials: true }
 			);
-			const updatedRating = responseData.data;
-			const updatedBreakdown = (surgeryData.ratings?.breakdown ?? []).map((r: RatingReview) =>
-				r.id === ratingId ? updatedRating : r
-			);
-			updateRatingsState(updatedBreakdown);
+			await refreshRatings();
 			setEditingRatingId(null);
 		} catch (error) {
 			console.error(error);
@@ -133,13 +140,11 @@ export default function RatingsSection({
 
 	const handleDeleteRating = async (ratingId?: string) => {
 		try {
-			await axiosClient.delete(`/rating/${ratingId ?? ""}`, {
+			if (!surgeryId || !ratingId) throw new Error("No rating selected.");
+			await axiosClient.delete(`/surgeries/${surgeryId}/ratings/${ratingId}`, {
 				withCredentials: true,
 			});
-			const updatedBreakdown = (surgeryData.ratings?.breakdown ?? []).filter(
-				(r: RatingReview) => r.id !== ratingId
-			);
-			updateRatingsState(updatedBreakdown);
+			await refreshRatings();
 		} catch (error) {
 			console.error(error);
 		}
@@ -147,10 +152,10 @@ export default function RatingsSection({
 
 	const renderRatingReview = (review: RatingReview, index: number) => {
 		const isEditing = editingRatingId === review.id;
-		// TODO(phase 3): token becomes the typed user from /api/auth/me. Until then this compares
-		// against a JWT string, which is why a user cannot edit their own review (audit S/B item).
-		const tokenUserId = (token as unknown as { id?: string } | null)?.id;
-		const isUserReview = Boolean(token) && review.user?.id === tokenUserId;
+		// The reviewer id comes from /api/auth/me. The old check compared it against the access
+		// token string, so nobody ever matched their own review and the edit and delete controls
+		// never appeared.
+		const isUserReview = !!currentUserId && review.user?.id === currentUserId;
 		return (
 			<React.Fragment key={review.id}>
 				<ListItem alignItems="flex-start">

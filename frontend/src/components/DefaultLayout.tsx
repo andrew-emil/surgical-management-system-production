@@ -7,12 +7,16 @@ import MiniDrawer from "../components/Drawer";
 import { PageTransition } from "./ui/MotionPrimitives";
 
 export default function DefaultLayout() {
-	const { token } = useStateContext();
+	const { status } = useStateContext();
 	const { state } = useNavigation();
 	const location = useLocation();
 
-	if (!token) {
-		return <Navigate to="/login" />;
+	// Wait for the session bootstrap before deciding: a null token while it is still running is
+	// not the same as "signed out".
+	if (status === "loading") return <Loading />;
+
+	if (status !== "authenticated") {
+		return <Navigate to="/login" replace />;
 	}
 
 	return (
@@ -23,7 +27,19 @@ export default function DefaultLayout() {
 			<div className="content">
 				<MiniDrawer />
 				<main className="min-h-screen">
-					<Container sx={{ mt: 10, pb: 4, pl: { sm: 10, xs: 6 }, pr: { xs: 2 } }}>
+					{/* The mini drawer is 57px wide at xs and 65px from sm up, so the content starts
+					    clear of it instead of running underneath its icons. */}
+					<Container
+						maxWidth={false}
+						sx={{
+							mt: 10,
+							pb: 4,
+							pl: {
+								xs: "calc(var(--rail-width, 65px) + 16px)",
+								sm: "calc(var(--rail-width, 65px) + 24px)",
+							},
+							pr: { xs: 2, sm: 3 },
+						}}>
 						{state === "loading" && <Loading />}
 						<PageTransition key={location.pathname}>
 							<Outlet />

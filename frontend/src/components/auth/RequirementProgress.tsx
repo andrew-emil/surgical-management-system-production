@@ -9,11 +9,11 @@ const RequirementProgress = ({ percentage }: { percentage: number }) => {
 				sx={{
 					height: 30,
 					borderRadius: 10,
-					backgroundColor: "#e9ecef",
+					backgroundColor: "divider",
 					"& .MuiLinearProgress-bar": {
 						borderRadius: 10,
-						background:
-							"linear-gradient(45deg, #3674B5 30%,rgb(96, 169, 248) 90%)",
+						background: (theme) =>
+							`linear-gradient(45deg, ${theme.palette.primary.main} 30%, ${theme.palette.primary.light} 90%)`,
 					},
 				}}
 			/>
@@ -22,7 +22,7 @@ const RequirementProgress = ({ percentage }: { percentage: number }) => {
 					position: "absolute",
 					left: "50%",
 					transform: "translate(-50%, -50%)",
-					color: "black",
+					color: "text.primary",
 					fontWeight: "bold",
 					textShadow: "0 1px 2px rgba(255,255,255,0.5)",
 					whiteSpace: "nowrap",

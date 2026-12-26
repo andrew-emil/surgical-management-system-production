@@ -11,7 +11,7 @@ public static class JwtEventHandlers
     public static Task OnMessageReceived(MessageReceivedContext context)
     {
         if (
-            context.Request.Path.StartsWithSegments("/hubs/notifications")
+            context.Request.Path.StartsWithSegments("/api/notifications/stream")
             && context.Request.Query.TryGetValue("access_token", out var accessToken)
             && !string.IsNullOrWhiteSpace(accessToken)
         )

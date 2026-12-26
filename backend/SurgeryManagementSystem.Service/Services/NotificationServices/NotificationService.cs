@@ -139,4 +139,30 @@ public class NotificationService(IUnitOfWork unitOfWork, IEventPublisher eventPu
                 ct
             );
     }
+
+    public async Task<int> GetUnreadCountAsync(Guid userId, CancellationToken ct = default) =>
+        await unitOfWork
+            .Repository<Notification>()
+            .Query()
+            .CountAsync(n => n.RecipientUserId == userId && !n.IsRead, ct);
+
+    public async Task DeleteAsync(
+        Guid notificationId,
+        Guid userId,
+        CancellationToken ct = default
+    )
+    {
+        var repository = unitOfWork.Repository<Notification>();
+
+        // Scoped to the caller in the query itself: someone else's id looks exactly like an id that
+        // does not exist, so the answer cannot be used to probe for notifications.
+        Notification notification =
+            await repository
+                .Query()
+                .FirstOrDefaultAsync(n => n.Id == notificationId && n.RecipientUserId == userId, ct)
+            ?? throw new NotFoundException("Notification not found");
+
+        repository.Delete(notification);
+        await unitOfWork.CompleteAsync();
+    }
 }

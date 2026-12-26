@@ -7,10 +7,10 @@ using DotNetEnv.Configuration;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+using SurgeryManagementSystem.Api.Dev;
 using SurgeryManagementSystem.Api.Middlewares;
 using SurgeryManagementSystem.Api.RealTime;
 using SurgeryManagementSystem.Api.Security;
@@ -48,6 +48,9 @@ public static class Program
         builder.Services.AddSingleton<CorsSettings>();
         builder.Services.AddSingleton<RateLimitingSettings>();
         builder.Services.AddSingleton<AuthCookieSettings>();
+        builder.Services.AddSingleton<DevSettings>();
+        // Always registered: a no-op singleton unless Dev:ExposeOtp is on in Development.
+        builder.Services.AddSingleton<IDevOtpSink, DevOtpSink>();
 
         builder.Services.AddDbContext<AppDbContext>(options =>
             options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"), b =>
@@ -60,8 +63,12 @@ public static class Program
         builder.Services.AddServiceLayer();
 
         var jwt = new JwtSettings(builder.Configuration);
+        // Named so a compose user who skipped the README sees the variable to set rather than a
+        // restart loop with no explanation in it.
         if (Encoding.UTF8.GetBytes(jwt.Key).Length < 32)
-            throw new InvalidOperationException("Jwt:Key must be at least 32 bytes.");
+            throw new InvalidOperationException(
+                "Jwt:Key is missing or shorter than 32 bytes. Set JWT_KEY in .env (see .env.example); "
+                    + "the compose stack passes it to the API as Jwt__Key.");
 
         builder
             .Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -90,7 +97,9 @@ public static class Program
                 };
             });
 
-        builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        // The audit writer reads the actor and the request from the running request.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
         builder.Services.AddAuthorization(options =>
         {
             foreach (PermissionDefinition permission in PermissionCodes.All)
@@ -102,9 +111,8 @@ public static class Program
             }
         });
 
-        builder.Services.AddSignalR();
-        builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
-        builder.Services.AddSingleton<INotificationRealtimePusher, SignalRNotificationPusher>();
+        builder.Services.AddSingleton<NotificationStreamer>();
+        builder.Services.AddSingleton<INotificationRealtimePusher>(sp => sp.GetRequiredService<NotificationStreamer>());
 
         var rateLimits = new RateLimitingSettings(builder.Configuration);
         builder.Services.AddRateLimiter(options =>
@@ -132,11 +140,14 @@ public static class Program
                 );
             };
 
-            // Everything gets a coarse per-client budget. The SignalR hub is exempt: its
-            // connections are long-lived and the negotiate/connect calls are not user traffic.
+            // Everything gets a coarse per-client budget. The notification stream is exempt: it is
+            // one long-lived connection per signed-in user, not user traffic.
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
             {
-                if (!rateLimits.Enabled || http.Request.Path.StartsWithSegments("/hubs"))
+                if (
+                    !rateLimits.Enabled
+                    || http.Request.Path.StartsWithSegments("/api/notifications/stream")
+                )
                     return RateLimitPartition.GetNoLimiter("exempt");
 
                 string key =
@@ -198,6 +209,20 @@ public static class Program
 
         var app = builder.Build();
 
+        // Resolved eagerly so a bad Dashboard:TimeZoneId stops startup instead of surfacing
+        // on the first dashboard request.
+        _ = app.Services.GetRequiredService<DashboardSettings>();
+
+        // A compose stack comes up against an empty database: without this the API starts, the
+        // seeder finds no tables, and the first request fails. Off unless Database:MigrateOnStart is
+        // set, because a deployment that applies migrations itself should not have one run under it.
+        if (builder.Configuration.GetValue<bool>("Database:MigrateOnStart"))
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.MigrateAsync();
+        }
+
         await IdentitySeeder.SeedAsync(app.Services);
 
         app.UseExceptionHandler();
@@ -232,7 +257,33 @@ public static class Program
         app.UseAuthorization();
 
         app.MapControllers();
-        app.MapHub<NotificationHub>("/hubs/notifications");
+
+        // Development-only OTP sink. Only the SHA-256 hash of a one-time code is stored, so a
+        // developer or an end-to-end test cannot read the code that was just emailed. The route is
+        // not mapped at all outside Development, and only when Dev:ExposeOtp is explicitly on:
+        // two independent gates, so no production settings file can expose it by itself.
+        if (app.Environment.IsDevelopment())
+        {
+            var devOtp = app.Services.GetRequiredService<IDevOtpSink>();
+            if (devOtp.IsEnabled)
+            {
+                app.MapGet(
+                        "/api/dev/otp",
+                        (string email, IDevOtpSink sink) =>
+                            sink.GetLatest(email) is { } entry
+                                ? Results.Ok(
+                                    new
+                                    {
+                                        email = entry.Email,
+                                        code = entry.Code,
+                                        issuedAt = entry.IssuedAt,
+                                    }
+                                )
+                                : Results.NotFound(new { message = "No code issued for that address" })
+                    )
+                    .AllowAnonymous();
+            }
+        }
 
         app.Run();
     }

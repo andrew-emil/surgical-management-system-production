@@ -4,30 +4,36 @@ import {
 	Button,
 	Container,
 	IconButton,
-	List,
-	ListItem,
-	ListItemText,
-	Paper,
 	Skeleton,
-	Typography,
 } from "@mui/material";
 import { useState } from "react";
-import { useLoaderData, useNavigate, useNavigation } from "react-router";
-import { deleteSurgicalRole } from "../../services/apiSurgicalRole";
+import { useNavigate } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { deleteSurgicalRole, fetchSurgicalRoles } from "../../services/apiSurgicalRole";
+import { queryKeys } from "../../api/queryClient";
 import type { SurgicalRole } from "../../types/api";
+import { DataTable, PageHeader } from "../../components/layout";
 import FeedbackForm from "./../../components/FeedbackForm";
 
 const SurgicalRolePage = () => {
-	const navigation = useNavigation();
 	const navigate = useNavigate();
-	const initialSurgicalRoles = useLoaderData();
+	const queryClient = useQueryClient();
+	// The list is a React Query: the route has no loader, and a delete invalidates the query rather
+	// than patching state the server would disagree with on the next load.
+	const rolesQuery = useQuery({
+		queryKey: queryKeys.surgicalRoles,
+		queryFn: async () => {
+			const result = await fetchSurgicalRoles();
+			if ("error" in result) throw new Error(result.error);
+			return result.surgicalRoles;
+		},
+	});
 
-	const [surgicalRoles, setSurgicalRoles] = useState(initialSurgicalRoles);
 	const [feedback, setFeedback] = useState({ message: "", error: "" });
 	const [deletingId, setDeletingId] = useState<number | null>(null);
 
-	const isLoading = navigation.state === "loading";
-	const isIdle = navigation.state === "idle";
+	const isLoading = rolesQuery.isPending;
+	const isIdle = !rolesQuery.isFetching;
 
 	const handleDeleteRole = async (roleId: number) => {
 		setDeletingId(roleId);
@@ -38,9 +44,7 @@ const SurgicalRolePage = () => {
 			return;
 		}
 		setFeedback({ message: response.message, error: "" });
-		setSurgicalRoles((prev: SurgicalRole[]) =>
-			prev.filter((role: SurgicalRole) => role.id !== roleId)
-		);
+		await queryClient.invalidateQueries({ queryKey: queryKeys.surgicalRoles });
 		setDeletingId(null);
 	};
 
@@ -55,39 +59,39 @@ const SurgicalRolePage = () => {
 	};
 
 	const renderRolesList = () => (
-		<List>
-			{surgicalRoles.length > 0 ? (
-				surgicalRoles.map((role: SurgicalRole) => (
-					<ListItem
-						key={role.id}
-						divider
-						secondaryAction={
-							<>
-								<IconButton
-									edge="end"
-									onClick={() => handleEditRole(role)}
-									aria-label="edit"
-									disabled={!isIdle || deletingId !== null}>
-									<Edit color="primary" />
-								</IconButton>
-								<IconButton
-									edge="end"
-									onClick={() => handleDeleteRole(role.id)}
-									aria-label="delete"
-									disabled={!isIdle || deletingId !== null}>
-									<Delete color="error" />
-								</IconButton>
-							</>
-						}>
-						<ListItemText primary={role.name} />
-					</ListItem>
-				))
-			) : (
-				<Box p={2} textAlign="center">
-					<Typography>No Surgical Roles were found.</Typography>
-				</Box>
-			)}
-		</List>
+		<DataTable
+			columns={[
+				{ key: "name", header: "Name", render: (role: SurgicalRole) => role.name },
+				{
+					key: "actions",
+					header: "Actions",
+					align: "right",
+					render: (role: SurgicalRole) => (
+						<>
+							<IconButton
+								edge="end"
+								onClick={() => handleEditRole(role)}
+								aria-label={`Edit ${role.name}`}
+								disabled={!isIdle || deletingId !== null}>
+								<Edit color="primary" />
+							</IconButton>
+							<IconButton
+								edge="end"
+								onClick={() => handleDeleteRole(role.id)}
+								aria-label={`Delete ${role.name}`}
+								disabled={!isIdle || deletingId !== null}>
+								<Delete color="error" />
+							</IconButton>
+						</>
+					),
+				},
+			]}
+			rows={rolesQuery.data ?? []}
+			getRowId={(role: SurgicalRole) => role.id}
+			error={rolesQuery.error?.message ?? null}
+			onRetry={() => void rolesQuery.refetch()}
+			emptyMessage="No surgical roles were found."
+		/>
 	);
 
 	if (isLoading) {
@@ -107,9 +111,7 @@ const SurgicalRolePage = () => {
 				mb={2}
 				mt={4}>
 				<FeedbackForm actionData={feedback} />
-				<Typography variant="h4" component="h1">
-					Surgical Role Management
-				</Typography>
+				<PageHeader title="Surgical roles" />
 				<Button
 					variant="contained"
 					color="primary"
@@ -119,7 +121,7 @@ const SurgicalRolePage = () => {
 				</Button>
 			</Box>
 
-			<Paper>{renderRolesList()}</Paper>
+			{renderRolesList()}
 		</Container>
 	);
 };

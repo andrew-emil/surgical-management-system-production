@@ -1,5 +1,5 @@
 import * as React from "react";
-import { styled, useTheme, alpha, type Theme } from "@mui/material/styles";
+import { styled, useTheme, type Theme } from "@mui/material/styles";
 import Box from "@mui/material/Box";
 import MuiDrawer from "@mui/material/Drawer";
 import MuiAppBar from "@mui/material/AppBar";
@@ -24,6 +24,13 @@ import SearchIcon from "@mui/icons-material/Search";
 import AccountCircle from "@mui/icons-material/AccountCircle";
 import MoreIcon from "@mui/icons-material/MoreVert";
 import { useStateContext } from "../context/contextprovider";
+import {
+	clinicalPalette,
+	radii,
+	spacingScale,
+	typeScale,
+	type ThemeMode,
+} from "../theme/tokens";
 
 /** The user shape this header reads. Replaced by the typed /api/auth/me user in phase 3. */
 interface DrawerUser {
@@ -42,7 +49,7 @@ interface SurgeryOption {
 	cptCode?: string | null;
 }
 import DarkModeButton from "./darkmodeButton";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { Autocomplete, Link, TextField, Avatar } from "@mui/material";
 import HomeIcon from "@mui/icons-material/Home";
 import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
@@ -57,9 +64,14 @@ import { Circle } from "@mui/icons-material";
 import AssignmentIndTwoTone from "@mui/icons-material/AssignmentIndTwoTone";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import CallToActionIcon from "@mui/icons-material/CallToAction";
+import Person from "@mui/icons-material/Person";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../api/queryClient";
 import ThreePIcon from "@mui/icons-material/ThreeP";
 
-const drawerWidth = 240;
+// Wide enough for the longest label ("Requests Management") at 16px with the icon and the
+// section padding: a clipped label is a broken row, not a compact one.
+const drawerWidth = 296;
 
 const openedMixin = (theme: Theme) => ({
 	width: drawerWidth,
@@ -81,15 +93,6 @@ const closedMixin = (theme: Theme) => ({
 		width: `calc(${theme.spacing(8)} + 1px)`,
 	},
 });
-
-const DrawerHeader = styled("div")(({ theme }) => ({
-	display: "flex",
-	alignItems: "center",
-	justifyContent: "flex-end",
-	padding: theme.spacing(0, 1),
-
-	...theme.mixins.toolbar,
-}));
 
 const AppBar = styled(MuiAppBar, {
 	shouldForwardProp: (prop) => prop !== "open",
@@ -139,19 +142,28 @@ const Drawer = styled(MuiDrawer, {
 	],
 }));
 
+// The bar is a surface now, not a primary block, so the search field is a muted well on it.
 const Search = styled("div")(({ theme }) => ({
 	position: "relative",
-	borderRadius: theme.shape.borderRadius,
-	backgroundColor: alpha(theme.palette.common.white, 0.15),
+	borderRadius: 999,
+	backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
+	color: clinicalPalette[theme.palette.mode as ThemeMode].textSecondary,
+	transition: "background-color 180ms ease, box-shadow 180ms ease",
 	"&:hover": {
-		backgroundColor: alpha(theme.palette.common.white, 0.25),
+		backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
+		boxShadow: `inset 0 0 0 1px ${clinicalPalette[theme.palette.mode as ThemeMode].borderDefault}`,
 	},
-	marginRight: theme.spacing(2),
+	marginRight: theme.spacing(1),
 	marginLeft: 0,
-	width: "100%",
+	// At xs the search shares the bar with the menu button and the actions, so it may shrink;
+	// without this it pushed the brand lockup under the field.
+	flex: "1 1 auto",
+	minWidth: 0,
+	width: "auto",
 	[theme.breakpoints.up("sm")]: {
 		marginLeft: theme.spacing(3),
-		width: "auto",
+		marginRight: theme.spacing(2),
+		flex: "0 1 480px",
 	},
 }));
 
@@ -205,10 +217,133 @@ const StyledInputBase = styled(AutocompleteField)(({ theme }) => ({
 	},
 }));
 
+/** The drawer's sections, in the order a surgeon moves through the day. */
+const navSections = [
+	{
+		label: "Workspace",
+		items: [
+			{ to: "/home", label: "Home", icon: <HomeIcon /> },
+			{ to: "/surgeries", label: "Surgery", icon: <LocalHospitalIcon /> },
+			{ to: "/equipments", label: "Equipments", icon: <VaccinesIcon /> },
+			{ to: "/surgeries-open-slots", label: "Open Slots", icon: <MedicalServicesIcon /> },
+		],
+	},
+	{
+		label: "Team",
+		items: [
+			{
+				to: "/consultant/roles",
+				label: "Role Management",
+				icon: <AssignmentIndTwoTone />,
+			},
+			{
+				to: "/surgery-requests-management",
+				label: "Requests Management",
+				icon: <PendingActionsIcon />,
+			},
+		],
+	},
+	{
+		label: "Admin",
+		items: [
+			{ to: "/admin", label: "Admin Panel", icon: <AdminPanelSettingsIcon /> },
+			{ to: "/surgical-roles", label: "Surgical Roles", icon: <ThreePIcon /> },
+			{ to: "/procedure-types", label: "Procedure Types", icon: <CallToActionIcon /> },
+		],
+	},
+];
+
+/**
+ * One navigation row. It knows the current path, so the section you are in is marked instead of
+ * the drawer being a list of identical links.
+ */
+function NavItem({
+	to,
+	label,
+	icon,
+	open,
+	onNavigate,
+}: {
+	to: string;
+	label: string;
+	icon: React.ReactNode;
+	open: boolean;
+	onNavigate: () => void;
+}) {
+	const { pathname } = useLocation();
+	const theme = useTheme();
+	const tokens = clinicalPalette[theme.palette.mode as ThemeMode];
+	const selected = to === "/home" ? pathname === to : pathname.startsWith(to);
+
+	return (
+		<ListItem disablePadding sx={{ display: "block" }}>
+			<ListItemButton
+				component={RouterLink}
+				to={to}
+				onClick={onNavigate}
+				aria-current={selected ? "page" : undefined}
+				sx={{
+					minHeight: 44,
+					px: open ? `${spacingScale.md}px` : 0,
+					justifyContent: open ? "initial" : "center",
+					position: "relative",
+					"&.Mui-selected, &[aria-current='page']": {
+						backgroundColor: tokens.primaryWash,
+						color: tokens.primary,
+						fontWeight: 600,
+						"& .MuiListItemIcon-root": { color: tokens.primary },
+						// A quiet marker on the rail edge, so the current section reads even at a
+						// glance with the labels hidden.
+						"&::before": open
+							? {
+									content: '""',
+									position: "absolute",
+									left: 0,
+									top: 10,
+									bottom: 10,
+									width: 3,
+									borderRadius: `${radii.pill}px`,
+									backgroundColor: tokens.primary,
+								}
+							: {},
+					},
+				}}>
+				<ListItemIcon
+					sx={{
+						minWidth: open ? 40 : 0,
+						justifyContent: "center",
+						mr: open ? 0 : "auto",
+						color: "inherit",
+					}}>
+					{icon}
+				</ListItemIcon>
+				<ListItemText
+					primary={label}
+					primaryTypographyProps={{
+						noWrap: true,
+						sx: { ...typeScale.body, color: "inherit" },
+					}}
+					sx={{ opacity: open ? 1 : 0, minWidth: 0 }}
+				/>
+			</ListItemButton>
+		</ListItem>
+	);
+}
+
 export default function MiniDrawer() {
 	const theme = useTheme();
 	const navigate = useNavigate();
 	const [open, setOpen] = React.useState(false);
+
+	// The drawer is fixed and the page is a sibling, so the page reads the rail width from a CSS
+	// variable rather than the two pieces having to share state. Opening the rail pushes the page
+	// instead of covering it.
+	React.useEffect(() => {
+		document.documentElement.style.setProperty(
+			"--rail-width",
+			open ? `${drawerWidth}px` : "65px"
+		);
+	}, [open]);
 
 	const handleDrawerOpen = () => {
 		setOpen(true);
@@ -244,15 +379,25 @@ export default function MiniDrawer() {
 	const handleMobileMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setMobileMoreAnchorEl(event.currentTarget);
 	};
-	const { setUser, setToken } = useStateContext();
+	const { logout } = useStateContext();
 	const handlelogout = (ev: React.MouseEvent<HTMLElement>) => {
 		ev.preventDefault();
-		setUser(null);
-		setToken(null);
+		// Server-side too: POST /api/auth/logout clears the refresh cookie, so a reload cannot
+		// bring the session back.
+		void logout();
 	};
 
-	const [userData, setUserData] = React.useState<DrawerUser | null>(null);
-	const { socket, user } = useStateContext();
+	// GET /api/users answers the profile object itself; the old code read .user off it, so the
+	// avatar was always the fallback icon.
+	const profileQuery = useQuery({
+		queryKey: queryKeys.profile,
+		queryFn: async () => {
+			const { data } = await axiosClient.get<DrawerUser>("/users");
+			return data;
+		},
+	});
+	const userData = profileQuery.data ?? null;
+	const { user } = useStateContext();
 	const { notifications, unreadCount, setNotifications, setUnreadCount } =
 		useNotifications();
 	const [notificationAnchorEl, setNotificationAnchorEl] =
@@ -278,49 +423,9 @@ export default function MiniDrawer() {
 			<MenuItem onClick={handlelogout}>Log Out</MenuItem>
 		</Menu>
 	);
-	React.useEffect(() => {
-		if (!socket || !user) return;
-
-		socket.connect();
-		const userId = user.id;
-
-		socket.on(`notification:${userId}`, (notification) => {
-			setNotifications((prev) => [notification, ...prev]);
-		});
-
-		return () => {
-			socket.off(`notification:${userId}`);
-			socket.disconnect();
-		};
-	}, [setNotifications, socket, user]);
-
 	const mobileMenuId = "primary-search-account-menu-mobile";
-	React.useEffect(() => {
-		const fetchData = async () => {
-			const response = await axiosClient.get("/users", {
-				withCredentials: true,
-			});
-			const { data } = response;
-			setUserData(data.user);
-		};
-
-		const loadNotifications = async () => {
-			try {
-				const response = await axiosClient.get(`/notification/${user?.id}`, {
-					withCredentials: true,
-				});
-				const { data } = response;
-
-				setNotifications(data.notifications);
-				setUnreadCount(data.unreadCount);
-			} catch (error) {
-				console.error("Error loading notifications:", error);
-			}
-		};
-
-		fetchData();
-		loadNotifications();
-	}, [setNotifications, setUnreadCount, user]);
+	// Notifications come from useNotifications (GET /api/notifications), not from a second fetch
+	// here: /notification/{userId} does not exist and the duplicate call only produced a 404.
 	const renderMobileMenu = (
 		<Menu
 			anchorEl={mobileMoreAnchorEl}
@@ -366,9 +471,6 @@ export default function MiniDrawer() {
 					)}
 				</IconButton>
 				<p>Profile</p>
-			</MenuItem>
-			<MenuItem>
-				<DarkModeButton></DarkModeButton>
 			</MenuItem>
 		</Menu>
 	);
@@ -420,17 +522,18 @@ export default function MiniDrawer() {
 		}
 	};
 
-	const [userSurgeries, setUserSurgeries] = React.useState<SurgeryOption[]>([]);
-	React.useEffect(() => {
-		const fetchData = async () => {
-			const response = await axiosClient.get("/surgery", {
-				withCredentials: true,
-			});
-			const { data } = response;
-			setUserSurgeries((data as { surgeries?: SurgeryOption[] }).surgeries ?? []);
-		};
-		fetchData();
-	}, []);
+	// The search's options: GET /api/surgeries answers a paged list, so the drawer reads title and
+	// id from its items.
+	const surgeriesQuery = useQuery({
+		queryKey: queryKeys.surgeries("search"),
+		queryFn: async () => {
+			const { data } = await axiosClient.get<{ items?: Array<{ id: string; title: string }> }>(
+				"/surgeries"
+			);
+			return (data.items ?? []).map((row) => ({ id: row.id, name: row.title }));
+		},
+	});
+	const userSurgeries: SurgeryOption[] = surgeriesQuery.data ?? [];
 
 	const filterOptions = (
 		options: SurgeryOption[],
@@ -481,14 +584,41 @@ export default function MiniDrawer() {
 						<MenuIcon />
 					</IconButton>
 
+					{/* One lockup: the mark and the wordmark together, the same pair the drawer opens
+					    with, so the two pieces of chrome read as one system. */}
 					<Link
-						href="/home"
-						variant="h6"
+						component={RouterLink}
+						to="/home"
 						noWrap
-						sx={{ display: { xs: "none", sm: "block", fontWeight: "bold" } }}
-						underline="none"
-						color="inherit">
-						Surgical Web
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							gap: `${spacingScale.sm}px`,
+							textDecoration: "none",
+							mr: `${spacingScale.sm}px`,
+						}}
+						underline="none">
+						<Box
+							sx={{
+								width: 32,
+								height: 32,
+								flexShrink: 0,
+								display: "grid",
+								placeItems: "center",
+								borderRadius: `${radii.md}px`,
+								backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].primary,
+								color: clinicalPalette[theme.palette.mode as ThemeMode].canvas,
+							}}>
+							<LocalHospitalIcon sx={{ fontSize: 18 }} />
+						</Box>
+						<Typography
+							sx={{
+								...typeScale.subtitle,
+								color: clinicalPalette[theme.palette.mode as ThemeMode].textPrimary,
+								display: { xs: "none", sm: "block" },
+							}}>
+							Surgical Web
+						</Typography>
 					</Link>
 					<Search sx={{ flexGrow: 1 }}>
 						<SearchIconWrapper>
@@ -507,6 +637,11 @@ export default function MiniDrawer() {
 									{...params}
 									placeholder="Search…"
 									InputLabelProps={{ shrink: false }}
+									sx={{
+										"&& .MuiOutlinedInput-notchedOutline": {
+											borderColor: "transparent",
+										},
+									}}
 									slotProps={{
 										input: {
 											...params.InputProps,
@@ -518,10 +653,14 @@ export default function MiniDrawer() {
 						/>
 					</Search>
 					<Box sx={{ flexGrow: 1 }} />
-					<Box sx={{ display: { xs: "none", md: "flex" } }}>
+					<Divider
+						orientation="vertical"
+						flexItem
+						sx={{ mx: `${spacingScale.sm}px`, display: { xs: "none", md: "block" }, my: 1.5 }}
+					/>
+					<Box sx={{ display: { xs: "none", md: "flex" }, alignItems: "center", gap: 0.5 }}>
 						<IconButton
-							sx={{ marginX: 2 }}
-							size="large"
+							size="medium"
 							aria-label={`show ${unreadCount} notification`}
 							color="inherit"
 							onClick={handleNotificationClick}>
@@ -545,7 +684,7 @@ export default function MiniDrawer() {
 								<MenuItem
 									key={notification.id}
 									sx={{
-										borderBottom: "1px solid #f0f0f0",
+										borderBottom: "1px solid", borderColor: "divider",
 										"&:last-child": {
 											borderBottom: "none",
 										},
@@ -627,7 +766,10 @@ export default function MiniDrawer() {
 							)}
 						</IconButton>
 					</Box>
-					<Box sx={{ display: { xs: "flex", md: "none" } }}>
+					<Box sx={{ display: { xs: "flex", md: "none" }, alignItems: "center", gap: 0.5 }}>
+						{/* Reachable without opening the overflow menu: the theme is a preference a
+						    phone user changes as often as anyone else. */}
+						<DarkModeButton compact />
 						<IconButton
 							size="large"
 							aria-label="show more"
@@ -641,567 +783,135 @@ export default function MiniDrawer() {
 				</Toolbar>
 			</AppBar>
 			<Drawer variant="permanent" open={open}>
-				<DrawerHeader>
-					<IconButton onClick={handleDrawerClose}>
-						{theme.direction === "rtl" ? (
-							<ChevronRightIcon />
+				{/* The drawer and the header share one brand lockup, so the app has a single
+				    identity instead of a wordmark in the bar and a bare chevron in the rail. */}
+				<Box
+					sx={{
+						display: "flex",
+						alignItems: "center",
+						justifyContent: open ? "space-between" : "center",
+						gap: `${spacingScale.sm}px`,
+						minHeight: 64,
+						px: open ? `${spacingScale.md}px` : 0,
+					}}>
+					<Box sx={{ display: "flex", alignItems: "center", gap: `${spacingScale.sm}px`, minWidth: 0 }}>
+						<Box
+							sx={{
+								width: 32,
+								height: 32,
+								flexShrink: 0,
+								display: "grid",
+								placeItems: "center",
+								borderRadius: `${radii.md}px`,
+								backgroundColor: clinicalPalette[theme.palette.mode as ThemeMode].primary,
+								color: clinicalPalette[theme.palette.mode as ThemeMode].canvas,
+							}}>
+							<LocalHospitalIcon sx={{ fontSize: 18 }} />
+						</Box>
+						{open && (
+							<Typography
+								sx={{
+									...typeScale.subtitle,
+									color: clinicalPalette[theme.palette.mode as ThemeMode].textPrimary,
+									whiteSpace: "nowrap",
+								}}>
+								Surgical Web
+							</Typography>
+						)}
+					</Box>
+				</Box>
+				<Divider />
+				<Box sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", py: `${spacingScale.sm}px` }}>
+					{navSections.map((section) => (
+						<Box key={section.label} sx={{ mb: `${spacingScale.sm}px` }}>
+							{open && (
+								<Typography
+									sx={{
+										...typeScale.label,
+										textTransform: "uppercase",
+										color: clinicalPalette[theme.palette.mode as ThemeMode].textMuted,
+										px: `${spacingScale.lg}px`,
+										pt: `${spacingScale.sm}px`,
+										pb: `${spacingScale.xs}px`,
+									}}>
+									{section.label}
+								</Typography>
+							)}
+							<List dense disablePadding>
+								{section.items.map((item) => (
+									<NavItem
+										key={item.to}
+										to={item.to}
+										label={item.label}
+										icon={item.icon}
+										open={open}
+										onNavigate={handleDrawerClose}
+									/>
+								))}
+							</List>
+						</Box>
+					))}
+				</Box>
+				<Divider />
+				<Box
+					sx={{
+						display: "flex",
+						alignItems: "center",
+						gap: `${spacingScale.sm}px`,
+						px: open ? `${spacingScale.md}px` : 0,
+						py: `${spacingScale.sm}px`,
+						justifyContent: open ? "initial" : "center",
+						minHeight: 56,
+					}}>
+					<Avatar
+						sx={{
+							width: 32,
+							height: 32,
+							bgcolor: clinicalPalette[theme.palette.mode as ThemeMode].surfaceMuted,
+							color: clinicalPalette[theme.palette.mode as ThemeMode].textSecondary,
+						}}
+						src={user?.avatarUrl ?? undefined}>
+						{user?.name?.[0] ?? <Person />}
+					</Avatar>
+					{open && (
+						<Box sx={{ minWidth: 0, flex: 1 }}>
+							<Typography
+								noWrap
+								sx={{
+									...typeScale.caption,
+									fontWeight: 600,
+									color: clinicalPalette[theme.palette.mode as ThemeMode].textPrimary,
+								}}>
+								{user?.name ?? "Signed in"}
+							</Typography>
+							<Typography
+								noWrap
+								sx={{
+									...typeScale.caption,
+									color: clinicalPalette[theme.palette.mode as ThemeMode].textMuted,
+								}}>
+								{user?.role?.name ?? "Member"}
+							</Typography>
+						</Box>
+					)}
+					{/* One control, in the same place in both states: the rail can always be opened
+					    and closed, and the icon says which way it will go. */}
+					<IconButton
+						size="small"
+						onClick={open ? handleDrawerClose : handleDrawerOpen}
+						aria-label={open ? "Collapse navigation" : "Expand navigation"}
+						sx={{ ml: open ? 0 : "auto", mr: open ? 0 : "auto" }}>
+						{open ? (
+							theme.direction === "rtl" ? (
+								<ChevronRightIcon fontSize="small" />
+							) : (
+								<ChevronLeftIcon fontSize="small" />
+							)
 						) : (
-							<ChevronLeftIcon />
+							<ChevronRightIcon fontSize="small" />
 						)}
 					</IconButton>
-				</DrawerHeader>
-				<Divider />
-				<List>
-					<ListItem
-						key={"home"}
-						component="a"
-						href="/home"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<HomeIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Home"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-
-					<ListItem
-						key={"Surgery"}
-						component="a"
-						href="/surgeries"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<LocalHospitalIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Surgery"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-
-					<ListItem
-						key={"ُEquipments"}
-						component="a"
-						href="/equipments"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<VaccinesIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Equipments"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-				</List>
-				<Divider />
-				<List>
-					<ListItem
-						key={"open-slots"}
-						component="a"
-						href="/surgeries-open-slots"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<MedicalServicesIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Open Slots"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-
-					<ListItem
-						key={"Role Management"}
-						component="a"
-						href="/consultant/roles"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<AssignmentIndTwoTone />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Role Management"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-
-					<ListItem
-						key={"Request Management"}
-						component="a"
-						href="/surgery-requests-management"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<PendingActionsIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Requests Management"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-					<ListItem
-						key={"Admin Pannel"}
-						component="a"
-						href="/admin"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<AdminPanelSettingsIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Admin Pannel"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-
-					<ListItem
-						key={"surgical-roles"}
-						component="a"
-						href="/surgical-roles"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<ThreePIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"Surgical Roles"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-
-					<ListItem
-						key={"procedure-types"}
-						component="a"
-						href="/procedure-types"
-						disablePadding
-						sx={{
-							display: "block",
-							textDecoration: "none",
-							color: theme.palette.text.primary,
-							"&:visited": {
-								color: theme.palette.text.primary,
-							},
-							"&:hover": {
-								textDecoration: "none",
-							},
-						}}>
-						<ListItemButton
-							sx={[
-								{
-									minHeight: 48,
-									px: 2.5,
-								},
-								open
-									? {
-											justifyContent: "initial",
-										}
-									: {
-											justifyContent: "center",
-										},
-							]}>
-							<ListItemIcon
-								sx={[
-									{
-										minWidth: 0,
-										justifyContent: "center",
-									},
-									open
-										? {
-												mr: 3,
-											}
-										: {
-												mr: "auto",
-											},
-								]}>
-								<CallToActionIcon />
-							</ListItemIcon>
-							<ListItemText
-								primary={"procedure-types"}
-								sx={[
-									open
-										? {
-												opacity: 1,
-											}
-										: {
-												opacity: 0,
-											},
-								]}
-							/>
-						</ListItemButton>
-					</ListItem>
-				</List>
+				</Box>
 			</Drawer>
 			{renderMobileMenu}
 			{renderMenu}

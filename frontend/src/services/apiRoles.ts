@@ -4,8 +4,10 @@ import { getApiMessage } from "../types/errors";
 
 export async function fetchRoles(): Promise<{ roles: Role[] } | { error: string }> {
 	try {
-		const { data } = await axiosClient.get<{ roles: Role[] }>("/roles");
-		return { roles: data.roles };
+		// GET /api/roles answers a bare array. Reading data.roles off it left the list empty while
+		// the API was returning four roles, so accept both shapes.
+		const { data } = await axiosClient.get<Role[] | { roles: Role[] }>("/roles");
+		return { roles: Array.isArray(data) ? data : (data.roles ?? []) };
 	} catch (error) {
 		return { error: getApiMessage(error, "Error fetching roles") };
 	}

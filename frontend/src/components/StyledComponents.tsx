@@ -12,21 +12,21 @@ import {
 	type TextFieldProps,
 } from "@mui/material";
 import { styled } from "@mui/material/styles";
+import { radii, spacingScale, typeScale } from "../theme/tokens";
 
 export const FormTextField = styled(TextField)(() => ({
 	width: "100%",
-	marginBottom: "1rem",
+	marginBottom: `${spacingScale.md}px`,
 }));
 
 export const FormButton = styled(Button)(() => ({
 	width: "100%",
 }));
 
-export const FormTitle = styled(Typography)(() => ({
-	fontSize: "1.5rem",
-	fontWeight: 700,
-	letterSpacing: "-0.02em",
-	marginBottom: "0.5rem",
+export const FormTitle = styled(Typography)(({ theme }) => ({
+	...typeScale.title,
+	color: theme.palette.text.primary,
+	marginBottom: `${spacingScale.sm}px`,
 	textAlign: "center",
 }));
 
@@ -50,13 +50,14 @@ export const FormCard = styled(
 	}
 )<FormCardProps>(({ theme, variant }) => ({
 	width: "100%",
-	maxWidth: variant === "register" ? "740px" : "400px",
+	maxWidth: variant === "register" ? "760px" : "420px",
 	position: "relative",
 	zIndex: 1,
-	padding: "2rem",
-	borderRadius: "1rem",
+	padding: `${spacingScale.xl}px`,
+	borderRadius: `${radii.lg}px`,
 	backgroundColor: theme.palette.background.paper,
-	border: `1px solid ${theme.palette.divider}`,
+	// No border: a card is a surface, separated by its shadow and the canvas behind it.
+	border: "none",
 }));
 
 export const FormContainer = styled(Container)(() => ({
@@ -64,9 +65,9 @@ export const FormContainer = styled(Container)(() => ({
 	display: "flex",
 	justifyContent: "center",
 	alignItems: "center",
-	gap: "1rem",
-	paddingTop: "1.5rem",
-	paddingBottom: "1.5rem",
+	gap: `${spacingScale.md}px`,
+	paddingTop: `${spacingScale.xl}px`,
+	paddingBottom: `${spacingScale.xl}px`,
 }));
 
 export const StyledImg = styled("img")(({ theme }) => ({

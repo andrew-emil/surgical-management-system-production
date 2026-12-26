@@ -34,6 +34,8 @@ services:
       Jwt__AccessTokenExpirationMinutes: ${JWT_ACCESS_TOKEN_MINUTES:-15}
       Jwt__RefreshTokenExpirationDays: ${JWT_REFRESH_TOKEN_DAYS:-7}
       Encryption__Key: ${ENCRYPTION_KEY}
+      # The stack starts against an empty database; this applies the EF migrations at startup.
+      Database__MigrateOnStart: ${DATABASE_MIGRATE_ON_START:-true}
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD}
       AuthCookie__Secure: ${AUTH_COOKIE_SECURE:-false}
@@ -54,7 +56,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-/hubs/notifications}
+        VITE_NOTIFICATIONS_STREAM_URL: ${VITE_NOTIFICATIONS_STREAM_URL:-/api/notifications/stream}
     container_name: surgery_web
     ports:
       - "${WEB_PORT:-8080}:80"
